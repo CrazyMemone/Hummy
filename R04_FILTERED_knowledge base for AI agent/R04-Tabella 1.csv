@@ -1,0 +1,40 @@
+KNOWLEDGE BASE FOR HUMMY;;;;;;;;;;;;;;;;;;;;REFERENCE;NOTES
+RECIPE CODE;R04;;;;;;;;;;;;;;;;;;;recipe.csv;
+RECIPE NAME;GRAIN SALAD;;;;;;;;;;;;;;;;;;;recipe.csv;
+RECIPE STATUS;ACTIVE;;;;;;;;;;;;;;;;;;;recipe.csv;
+BOM/BATCH SIZE (g);176146;;;;;;;;;;;;;;;;;;;recipe.csv;
+YIELD (g);136464,61;;;;;;;;;;;;;;;;;;;-;
+YIELD (%);77,47%;;;;;;;;;;;;;;;;;;;-;
+LOSS (g);39681,39;;;;;;;;;;;;;;;;;;;-;
+LOSS (%);22,53%;;;;;;;;;;;;;;;;;;;-;
+AVG PORTION WEIGHT (g);350;;;;;;;;;;;;;;;;;;;lot_measurements.csv;Portion weight needs confirmation i.e. Recipe procedure: 140 g rice + 220 g curry = 360 g per portion.
+PACKS/BATCH;503;;;;;;;;;;;;;;;;;;;lot_measurements.csv;
+INGREDIENTS;Water;QTY_INITIAL (g);86304,3;QTY_FINAL (g);8398,01;;;;;;;;;;;;;;;bill_of_materials.csv;
+;Black Rice;;26340,63;;51364,23;;;;;;;;;;;;;;;bill_of_materials.csv;
+;Cauliflower;;26340,63;;25287,01;;;;;;;;;;;;;;;bill_of_materials.csv;
+;Pumpkin;;13170,32;;12511,8;;;;;;;;;;;;;;;bill_of_materials.csv;
+;Extra Virgin Olive Oil;;4338,46;;4338,46;;;;;;;;;;;;;;;bill_of_materials.csv;
+;Leeks;;4260,98;;4260,98;;;;;;;;;;;;;;;bill_of_materials.csv;
+;Coconut Milk Powder;;2634,06;;2634,06;;;;;;;;;;;;;;;bill_of_materials.csv;
+;Curry;;498,15;;498,15;;;;;;;;;;;;;;;bill_of_materials.csv;
+;Iodised Salt;;327,71;;327,71;;;;;;;;;;;;;;;bill_of_materials.csv;
+;Black Lentils;;11930,76;;26844,2;;;;;;;;;;;;;;;bill_of_materials.csv;
+;Total;;176146;;136464,61;;;;;;;;;;;;;;;bill_of_materials.csv;
+RECIPE PROCEDURE;1. Ingredients preparation;Description;Weighing of all the ingredients;;;;;;;;;;;;;;;;;recipe_procedures.csv;
+;2. Pressure cooking of rice;;Cook the rice under pressure for 18 minutes with the amount of water specified in the recipe.;;;;;;;;;;;;;;;;;recipe_procedures.csv;
+;3. Pressure cooking of lentils;;Cook the lentils under pressure for 14 minutes with the amount of water specified in the recipe.;;;;;;;;;;;;;;;;;recipe_procedures.csv;
+;4. Cooking of curry;;"Heat the oil and curry in the braising pan at 140°C for 3 minutes; add the leek and pumpkin and sauté for 2 minutes then add the water, coconut milk powder, cauliflower and salt, and cook at 180°C for 4–5 minutes and then switch off the braising pan";;;;;;;;;;;;;;;;;recipe_procedures.csv;
+;5. Mixing of lentils in curry;;Add the lentils in the braising pan and mix everything thoroughly to allow the lentils to absorb the liquids.;;;;;;;;;;;;;;;;;recipe_procedures.csv;
+;6. Portioning of rice and curry;;Portion 140 g of rice and 220 g of curry.;;;;;;;;;;;;;;;;;recipe_procedures.csv;
+PROCESS STEPS;1. Ingredients weighing;Description;Weighing;;;;;Standard Time (min);60;;;;60;Actual Time (min);;;;;0;"process_step_times.csv; recipe_procedures.csv";Each process step time needs further confirmation as per standard
+;2. Rice preparation;;"Rinsing; Cooking; Unloading; Cleaning";;;;;;-;18;-;20;38;;;;;;0;"process_step_times.csv; recipe_procedures.csv";batch size and actual production
+;3. Lentils preparation;;"Rinsing; Cooking; Unloading; Cleaning";;;;;;-;14;-;30;44;;;;;;0;"process_step_times.csv; recipe_procedures.csv";
+;4. Curry preparation;;"Rinsing; Cooking";;;;;;-;;10;;10;;;;;;0;"process_step_times.csv; recipe_procedures.csv";
+;5. Mixing of lentils in curry;;"Mixing; Unloading; Cleaning";;;;;;-;-;;20;20;;;;;;0;"process_step_times.csv; recipe_procedures.csv";
+;6. Portioning of rice and curry;;Portioning;;;;;;-;;;;0;;;;;;0;"process_step_times.csv; recipe_procedures.csv";
+;7. Blast chilling;;Chilling;;;;;;-;;;;0;;;;;;0;"process_step_times.csv; recipe_procedures.csv";
+;8. Packaging;;"Preparing; Unloading; Packaging";;;;;;-;-;;-;0;;;;;;0;"process_step_times.csv; recipe_procedures.csv";
+EQUIPMENTS;150 L braising pan;Steps;"Pressure cooking of rice; cooking of curry";;;;;;;;;;;;;;;;;process_step_times.csv;
+;Double braising pan 50+50 L;;Pressure cooking of lentils;;;;;;;;;;;;;;;;;process_step_times.csv;
+;Blast chiller;;Chilling meal portions;;;;;;;;;;;;;;;;;process_step_times.csv;
+;Flow-pack packer;;Packing of individual meal portions;;;;;;;;;;;;;;;;;process_step_times.csv;
