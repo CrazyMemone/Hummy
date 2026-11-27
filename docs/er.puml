@@ -1,0 +1,149 @@
+@startuml Humamy_DB_ER
+hide circle
+skinparam linetype ortho
+skinparam packageStyle rectangle
+
+package "1. Knowledge Base & Ricettario" #F4F8FB {
+  entity "recipes" as recipes {
+    * id : uuid <<PK>>
+    --
+    cooki_recipe_id : text <<UK>>
+    name : text
+    slug : text <<UK>>
+    description : text
+    default_yield_g : numeric
+    default_portion_g : numeric
+  }
+  entity "recipe_versions" as recipe_versions {
+    * id : uuid <<PK>>
+    --
+    * recipe_id : uuid <<FK>>
+    version_label : text
+    verbose_content : text
+    synthetic_content : text
+    normalized_json : jsonb
+    source : text
+    approval_status : text
+    is_active : boolean
+  }
+  entity "ingredients" as ingredients {
+    * id : uuid <<PK>>
+    --
+    * recipe_id : uuid <<FK>>
+    name : text
+    quantity_g : numeric
+    percentage : numeric
+    note : text
+  }
+  entity "steps" as steps {
+    * id : uuid <<PK>>
+    --
+    * recipe_id : uuid <<FK>>
+    position : integer
+    title : text
+    description_verbose : text
+    description_synthetic : text
+    target_time_seconds : integer
+    timer_required : boolean
+    machinery : text
+    yield_g : numeric
+  }
+  entity "substeps" as substeps {
+    * id : uuid <<PK>>
+    --
+    * step_id : uuid <<FK>>
+    position : integer
+    description : text
+    ideal_time_seconds : integer
+    weight_g : numeric
+    resource_mode : text
+    machinery : text
+  }
+}
+
+package "2. Esecuzione Live & Realtime" #F4FBF7 {
+  entity "executions" as executions {
+    * id : uuid <<PK>>
+    --
+    * recipe_id : uuid <<FK>>
+    recipe_version_id : uuid <<FK>>
+    current_step_id : uuid <<FK>>
+    lotto : text
+    batch_size_total : numeric
+    actual_yield_g : numeric
+    status : text
+    agent_state : text
+  }
+  entity "step_executions" as step_executions {
+    * id : uuid <<PK>>
+    --
+    * execution_id : uuid <<FK>>
+    * step_id : uuid <<FK>>
+    assigned_chef : text
+    status : text
+    actual_duration_seconds : integer
+    notes : text
+  }
+  entity "timer_events" as timer_events {
+    * id : uuid <<PK>>
+    --
+    * execution_id : uuid <<FK>>
+    step_execution_id : uuid <<FK>>
+    event_type : text
+    occurred_at : timestamptz
+  }
+  entity "chat_messages" as chat_messages {
+    * id : uuid <<PK>>
+    --
+    * execution_id : uuid <<FK>>
+    role : text
+    content : text
+    tool_used : text
+  }
+  entity "sheets_sync_runs" as sheets_sync_runs {
+    * id : uuid <<PK>>
+    --
+    * execution_id : uuid <<FK>>
+    status : text
+    spreadsheet_id : text
+    range : text
+  }
+}
+
+package "3. RAG & Metriche Storiche" #FDF8F2 {
+  entity "embeddings" as embeddings {
+    * id : uuid <<PK>>
+    --
+    recipe_id : uuid <<FK>>
+    entity_type : text
+    entity_id : uuid
+    content : text
+    embedding : vector(1536)
+  }
+  entity "recipe_step_averages" as recipe_step_averages {
+    * id : uuid <<PK>>
+    --
+    * recipe_id : uuid <<FK>>
+    * step_id : uuid <<FK>>
+    average_duration_seconds : numeric
+    sample_count : integer
+  }
+}
+
+recipes ||--o{ recipe_versions
+recipes ||--o{ ingredients
+recipes ||--o{ steps
+steps ||--o{ substeps
+recipes ||--o{ executions
+recipe_versions ||--o{ executions
+steps |o--o{ executions
+executions ||--o{ step_executions
+steps ||--o{ step_executions
+executions ||--o{ timer_events
+step_executions |o--o{ timer_events
+executions ||--o{ chat_messages
+executions ||--o{ sheets_sync_runs
+recipes ||--o{ embeddings
+recipes ||--o{ recipe_step_averages
+steps ||--o{ recipe_step_averages
+@enduml
