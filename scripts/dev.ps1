@@ -29,6 +29,7 @@ $backend = Start-Process -FilePath $backendPython `
   -RedirectStandardOutput (Join-Path $logs "backend.log") `
   -RedirectStandardError (Join-Path $logs "backend.err.log") `
   -WindowStyle Hidden -PassThru
+$backend.Id | Set-Content -Path (Join-Path $logs "backend.pid") -Encoding utf8
 
 $frontendDir = Join-Path $root "frontend"
 if (-not (Test-Path (Join-Path $frontendDir "node_modules"))) {
@@ -49,6 +50,7 @@ if ($Prod) {
     -RedirectStandardOutput (Join-Path $logs "frontend.log") `
     -RedirectStandardError (Join-Path $logs "frontend.err.log") `
     -WindowStyle Hidden -PassThru
+  $frontend.Id | Set-Content -Path (Join-Path $logs "frontend.pid") -Encoding utf8
 } else {
   Write-Host "Avvio frontend dev su http://localhost:3000 ..." -ForegroundColor Cyan
   $frontend = Start-Process -FilePath "npm.cmd" -ArgumentList "run","dev","--","--port","3000" `
@@ -56,6 +58,7 @@ if ($Prod) {
     -RedirectStandardOutput (Join-Path $logs "frontend.log") `
     -RedirectStandardError (Join-Path $logs "frontend.err.log") `
     -WindowStyle Hidden -PassThru
+  $frontend.Id | Set-Content -Path (Join-Path $logs "frontend.pid") -Encoding utf8
 }
 
 Start-Sleep -Seconds 5
@@ -70,4 +73,5 @@ Write-Host ""
 Write-Host "Demo pronta: http://localhost:3000" -ForegroundColor Green
 Write-Host "Backend PID: $($backend.Id) · Frontend PID: $($frontend.Id)"
 Write-Host "Log: $logs"
+Write-Host "Stop: .\scripts\stop.ps1"
 Write-Host "Reset demo: pulsante ↺ nell'header oppure python scripts/reset_demo.py"

@@ -797,6 +797,17 @@ Dal documento originale, con stato attuale:
 9. **Test**: unit test tool, integration test Supabase, E2E Playwright sui 7 flussi.
 10. **Deploy**: Docker Compose + Render/Railway/Fly.io, oppure Vercel (frontend) + Fly.io (backend).
 
+### 12.1 Script di avvio e stop
+
+La demo include script operativi multipiattaforma:
+
+- `scripts/dev.ps1` — avvio Windows (dev o `-Prod`), scrive i PID in `.logs/`.
+- `scripts/dev.sh` — avvio macOS/Linux (dev o `--prod`), scrive i PID in `.logs/`.
+- `scripts/stop.ps1` — stop cross-platform PowerShell 7+: `Get-NetTCPConnection` su Windows, `lsof` + `kill` su macOS/Linux.
+- `scripts/stop.sh` — stop macOS/Linux senza PowerShell 7.
+
+Le porte di default sono **3000** (frontend) e **8000** (backend); `stop.ps1 -Force` / `stop.sh` gestiscono anche i processi residui.
+
 ---
 
 ## 13. Matrice configurazione

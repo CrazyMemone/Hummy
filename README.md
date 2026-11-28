@@ -91,7 +91,11 @@ Hummy/
 ├── scripts/
 │   ├── seed_recipes.py        seed R04 (idempotente)
 │   ├── rebuild_knowledge_base.py  embedding reali OpenCode Go
-│   └── reset_demo.py          ripristino demo via API
+│   ├── reset_demo.py          ripristino demo via API
+│   ├── dev.ps1                avvio Windows (dev/prod)
+│   ├── dev.sh                 avvio macOS/Linux (dev/prod)
+│   ├── stop.ps1               stop cross-platform (Windows/macOS/Linux)
+│   └── stop.sh                stop macOS/Linux senza PowerShell
 ├── docs/
 │   ├── STACK_FEATURES.md      specifica funzionale per layer
 │   ├── DEMO_SCRIPT.md         copione pitch
@@ -110,8 +114,17 @@ Hummy/
 - Python 3.11/3.12
 - Un progetto Supabase con schema `public` e pgvector
 - Una API key **OpenCode Go** ([console](https://opencode.ai/console)) con accesso a DeepSeek V4.1 Flash e embedding
+- Su macOS: PowerShell 7 (`pwsh`) è opzionale per `stop.ps1`; in alternativa si usa `stop.sh`
 
 ### 2. Configurazione
+
+**Windows (PowerShell):**
+
+```powershell
+Copy-Item .env.example .env
+```
+
+**macOS / Linux:**
 
 ```bash
 cp .env.example .env
@@ -147,10 +160,21 @@ Se stai usando il progetto già popolato (R04 — Grain Salad), puoi saltare que
 
 Per rigenerare i dati demo:
 
-```bash
+**Windows:**
+
+```powershell
 python -m venv .venv
-# Windows
-.venv\Scripts\activate
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python scripts/seed_recipes.py
+python scripts/rebuild_knowledge_base.py
+```
+
+**macOS / Linux:**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 python scripts/seed_recipes.py
 python scripts/rebuild_knowledge_base.py
@@ -161,11 +185,22 @@ python scripts/rebuild_knowledge_base.py
 
 ### 4. Backend
 
-```bash
+**Windows:**
+
+```powershell
 cd backend
 python -m venv .venv
-# Windows
-.venv\Scripts\activate
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m uvicorn app.main:app --reload --port 8000
+```
+
+**macOS / Linux:**
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 python -m uvicorn app.main:app --reload --port 8000
 ```
@@ -184,7 +219,110 @@ Apri <http://localhost:3000>.
 
 > Usa `localhost`, non `127.0.0.1`, se il browser blocca le risorse dev di Next.js. In produzione il problema non esiste.
 
-### 6. Modalità demo “pitch”
+### 6. Avvio e stop della demo
+
+Gli script avviano backend e frontend in background, salvano i PID in `.logs/` e permettono uno stop pulito.
+
+#### Windows
+
+Avvio in produzione (consigliato per il pitch):
+
+```powershell
+cd C:\Users\Utente\Hummy
+.\scripts\dev.ps1 -Prod
+```
+
+Avvio in sviluppo con hot reload:
+
+```powershell
+.\scripts\dev.ps1
+```
+
+Stop:
+
+```powershell
+.\scripts\stop.ps1
+```
+
+Se una porta resta occupata:
+
+```powershell
+.\scripts\stop.ps1 -Force
+```
+
+`stop.ps1` legge `.logs\backend.pid` / `.logs\frontend.pid` e, come fallback, termina i processi in ascolto sulle porte **3000** e **8000**.
+
+#### macOS
+
+Setup una tantum del backend:
+
+```bash
+cd /path/to/Hummy/backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Avvio in produzione (consigliato per il pitch):
+
+```bash
+cd /path/to/Hummy
+bash scripts/dev.sh --prod
+```
+
+Avvio in sviluppo:
+
+```bash
+bash scripts/dev.sh
+```
+
+Stop senza PowerShell:
+
+```bash
+bash scripts/stop.sh
+```
+
+Oppure, se il team ha installato PowerShell 7 (`brew install --cask powershell`):
+
+```bash
+pwsh ./scripts/stop.ps1
+```
+
+`dev.sh` usa `.venv/bin/python`, salva i PID in `.logs/` e apre il browser.  
+`stop.ps1` è cross-platform: su macOS/Linux usa `lsof` + `kill`, su Windows usa `Get-NetTCPConnection` + `Stop-Process`.
+
+#### Avvio manuale (senza script)
+
+Usa due terminali.
+
+**Windows:**
+
+```powershell
+# Terminale 1
+cd backend
+.\.venv\Scripts\python -m uvicorn app.main:app --reload --port 8000
+
+# Terminale 2
+cd frontend
+npm run dev
+```
+
+**macOS / Linux:**
+
+```bash
+# Terminale 1
+cd backend
+source .venv/bin/activate
+python -m uvicorn app.main:app --reload --port 8000
+
+# Terminale 2
+cd frontend
+npm run dev
+```
+
+In questo caso ferma i due processi con `Ctrl+C`.
+
+#### Modalità produzione manuale
 
 ```bash
 cd frontend
@@ -194,20 +332,20 @@ npm run start
 
 La build di produzione rimuove l'indicatore dev di Next.js e rende la UI più pulita per il proiettore.
 
-Su Windows puoi avviare tutto con:
-
-```powershell
-.\scripts\dev.ps1 -Prod
-```
-
 ---
 
 ## Reset demo
 
 Pulsante ↺ nell'header, oppure:
 
-```bash
+```powershell
+# Windows, con il virtualenv dei prerequisiti attivo
 python scripts/reset_demo.py
+```
+
+```bash
+# macOS / Linux, con il virtualenv dei prerequisiti attivo
+python3 scripts/reset_demo.py
 ```
 
 Riporta l'esecuzione allo **step 4** con step 1–3 completati, timer spenti, chat pulita, medie azzerate, target standard ripristinati, lotto `LOT-R04-2026-01` e versioni `proposed` rimosse.

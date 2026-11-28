@@ -7,6 +7,22 @@ Obiettivo: mostrare che l'agente non è un chatbot, ma un **sistema operativo di
 
 ## 0. Pre-flight (5 minuti prima)
 
+Avvio rapido:
+
+```powershell
+# Windows
+.\scripts\dev.ps1 -Prod
+# stop
+.\scripts\stop.ps1
+```
+
+```bash
+# macOS
+bash scripts/dev.sh --prod
+# stop
+bash scripts/stop.sh
+```
+
 - [ ] Backend attivo: `http://127.0.0.1:8000/api/health` → `status: ok`
 - [ ] Frontend attivo in produzione: `npm run build && npm run start` → `http://localhost:3000`
 - [ ] `Live` verde nell'header (WebSocket connesso)
