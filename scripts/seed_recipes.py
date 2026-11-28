@@ -11,10 +11,6 @@ SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 
-def get_embedding(text: str) -> list[float]:
-    return [0.0] * 1536
-
-
 def seed():
     print("Avvio seeding database Humamy con ricetta reale R04 - GRAIN SALAD...")
 
@@ -189,51 +185,23 @@ def seed():
         "approval_status": "approved",
         "is_active": True
     }
+    # Disattiva le versioni precedenti prima di inserire quella nuova.
+    supabase.table("recipe_versions").update({"is_active": False}).eq(
+        "recipe_id", recipe_id
+    ).execute()
     ver_res = supabase.table("recipe_versions").insert(version_data).execute()
     version_id = ver_res.data[0]["id"]
 
-    # 6. Generazione Embedding segnaposto
-    print("Inserimento chunk knowledge base...")
-    embedding_rows = []
-    for s in steps:
-        for mode, field in [("verbose", "description_verbose"), ("synthetic", "description_synthetic")]:
-            chunk_text = (
-                f"Ricetta R04 GRAIN SALAD | Step {s['position']}: {s['title']} | "
-                f"Macchinario: {s['machinery']} | Tempo target: {s['target_time_seconds']//60} minuti. "
-                f"Istruzioni ({mode}): {s[field]}"
-            )
-            embedding_rows.append({
-                "entity_type": "step",
-                "entity_id": s["id"],
-                "recipe_id": recipe_id,
-                "content": chunk_text,
-                "metadata": {
-                    "recipe_code": "R04",
-                    "step_id": s["id"],
-                    "position": s["position"],
-                    "mode": mode,
-                    "machinery": s["machinery"]
-                },
-                "embedding": get_embedding(chunk_text)
-            })
+    # 6. Embedding reali via OpenCode Go (pgvector).
+    #    Il rebuild usa la stessa knowledge base arricchita del backend.
+    print("Generazione embedding reali con OpenCode Go...")
+    try:
+        from rebuild_knowledge_base import main as rebuild_knowledge_base
 
-    bom_text = (
-        "Ricetta R04 GRAIN SALAD | Distinta base (BOM 176.146 g -> Yield 136.464,61 g, resa 77,47%, calo 22,53%): "
-        "Water 86.304,3 g (finale 8.398,01 g), Black Rice 26.340,63 g (cotto 51.364,23 g), "
-        "Cauliflower 26.340,63 g (cotto 25.287,01 g), Pumpkin 13.170,32 g (cotta 12.511,8 g), "
-        "Black Lentils 11.930,76 g (cotte 26.844,2 g), Extra Virgin Olive Oil 4.338,46 g, "
-        "Leeks 4.260,98 g, Coconut Milk Powder 2.634,06 g, Curry 498,15 g, Iodised Salt 327,71 g. "
-        "Porzionamento: 140 g riso + 220 g curry = 360 g/porzione (AVG PORTION WEIGHT indicato 350 g, PACKS/BATCH 503 da confermare)."
-    )
-    embedding_rows.append({
-        "entity_type": "ingredients_bom",
-        "entity_id": recipe_id,
-        "recipe_id": recipe_id,
-        "content": bom_text,
-        "metadata": {"recipe_code": "R04", "mode": "both"},
-        "embedding": get_embedding(bom_text)
-    })
-    supabase.table("embeddings").insert(embedding_rows).execute()
+        rebuild_knowledge_base()
+    except Exception as exc:  # pragma: no cover - depends on external API
+        print(f"ATTENZIONE: embedding non generati ({exc}).")
+        print("Esegui manualmente: python scripts/rebuild_knowledge_base.py")
 
     # 7. Esecuzione demo attiva
     exec_data = {
