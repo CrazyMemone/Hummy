@@ -17,7 +17,7 @@ export function ThemeToggle() {
 
   useEffect(() => setMounted(true), []);
 
-  const isDark = mounted ? resolvedTheme !== "light" : true;
+  const isDark = mounted ? resolvedTheme === "dark" : false;
 
   return (
     <Tooltip>
@@ -25,6 +25,7 @@ export function ThemeToggle() {
         <Button
           variant="ghost"
           size="iconSm"
+          className="text-white/75 hover:bg-white/10 hover:text-white"
           onClick={() => setTheme(isDark ? "light" : "dark")}
           aria-label={isDark ? "Passa al tema chiaro" : "Passa al tema scuro"}
         >
@@ -32,7 +33,7 @@ export function ThemeToggle() {
         </Button>
       </TooltipTrigger>
       <TooltipContent>
-        {isDark ? "Tema chiaro" : "Tema scuro"}
+        {isDark ? "Tema chiaro (cucina illuminata)" : "Tema scuro (servizio serale)"}
       </TooltipContent>
     </Tooltip>
   );

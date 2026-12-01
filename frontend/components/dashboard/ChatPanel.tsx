@@ -70,7 +70,7 @@ function QuickStart({ onPick }: { onPick: (text: string) => void }) {
     <div className="mt-2 rounded-xl border border-line bg-foreground/[0.015] p-3">
       <div className="flex items-center gap-2">
         <Layers3 className="size-3 text-primary/70" />
-        <span className="text-[9px] font-medium uppercase tracking-[0.18em] text-muted-foreground/60">
+        <span className="text-[11.5px] font-medium text-muted-foreground">
           Cosa puoi chiedermi
         </span>
       </div>
@@ -86,16 +86,16 @@ function QuickStart({ onPick }: { onPick: (text: string) => void }) {
               <item.icon className="size-3.5" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[11px] font-medium text-foreground/90">{item.title}</span>
-              <span className="block truncate text-[10px] text-muted-foreground/60">
+              <span className="block text-[13px] font-medium text-foreground/90">{item.title}</span>
+              <span className="block truncate text-[12.5px] text-muted-foreground">
                 {item.description}
               </span>
             </span>
-            <ArrowUpRight className="size-3 shrink-0 text-muted-foreground/25 transition group-hover:text-primary/60" />
+            <ArrowUpRight className="size-3 shrink-0 text-muted-foreground transition group-hover:text-primary/60" />
           </button>
         ))}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2 text-[9px] text-muted-foreground/45">
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2 text-[11.5px] text-muted-foreground">
         <span>8 step · 10 ingredienti</span>
         <span>20 chunk RAG</span>
         <span>1 lotto attivo</span>
@@ -123,25 +123,25 @@ export function ChatPanel() {
   }, [messages.length, sending, agentState, toolActivity?.state]);
 
   return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-panel/90 shadow-[0_30px_80px_-50px_rgba(0,0,0,1)]">
+    <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-panel">
       <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-        <div className="relative grid size-9 shrink-0 place-items-center rounded-xl border border-primary/25 bg-gradient-to-br from-primary/[0.16] to-transparent text-primary">
+        <div className="relative grid size-9 shrink-0 place-items-center rounded-md bg-brand text-brand-foreground">
           <ChefHat className="size-4.5" />
           <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-panel bg-success" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h2 className="text-[13px] font-semibold tracking-tight">Sous-chef Hummy</h2>
-            <Badge variant="success" className="h-4 px-1.5 text-[8px] uppercase tracking-wider">
+            <h2 className="text-[15px] font-semibold tracking-tight">Sous-chef Hummy</h2>
+            <Badge variant="success" className="h-4 px-1.5 text-[11.5px]">
               online
             </Badge>
           </div>
-          <div className="mt-0.5 flex items-center gap-1.5 text-[9px] text-muted-foreground/70">
+          <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-muted-foreground/70">
             <span className="inline-flex items-center gap-1">
               <BrainCircuit className="size-2.5" />
               DeepSeek V4.1 Flash
             </span>
-            <span className="text-muted-foreground/25">·</span>
+            <span className="text-muted-foreground">·</span>
             <span className="inline-flex items-center gap-1">
               <Database className="size-2.5" />
               RAG pgvector
@@ -149,8 +149,8 @@ export function ChatPanel() {
           </div>
         </div>
         <div className="hidden text-right sm:block">
-          <div className="font-mono text-[10px] text-muted-foreground/60">CONTEXT</div>
-          <div className="text-[10px] text-muted-foreground">
+          <div className="font-mono text-[12.5px] text-muted-foreground">CONTEXT</div>
+          <div className="text-[12.5px] text-muted-foreground">
             {messages.length} {messages.length === 1 ? "messaggio" : "messaggi"}
           </div>
         </div>
@@ -162,10 +162,10 @@ export function ChatPanel() {
       >
         {messages.length === 0 ? (
           <div className="flex h-full min-h-[180px] flex-col items-center justify-center text-center">
-            <div className="grid size-12 place-items-center rounded-2xl border border-primary/20 bg-primary/[0.07] text-primary">
+            <div className="grid size-12 place-items-center rounded-md bg-brand text-brand-foreground">
               <ChefHat className="size-6" />
             </div>
-            <p className="mt-3 font-display text-lg">Pronto in cucina.</p>
+            <p className="mt-3 text-lg font-bold">Pronto in cucina.</p>
             <p className="mt-1 max-w-[260px] text-xs text-muted-foreground">
               Chiedi un tempo, avvia un timer o sincronizza il lotto. Puoi parlare con il pedale.
             </p>
@@ -193,7 +193,7 @@ export function ChatPanel() {
                   />
                 ))}
               </span>
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-[12.5px] text-muted-foreground">
                 {toolActivity?.state === "running"
                   ? `Eseguo ${toolActivity.name}`
                   : "Recupero contesto e ricetta…"}
@@ -213,7 +213,7 @@ export function ChatPanel() {
               onClick={() => void sendCommand(suggestion.text, "text")}
               disabled={sending}
               className={cn(
-                "group inline-flex items-center gap-1.5 rounded-full border border-line bg-foreground/[0.025] px-2.5 py-1 text-[10px] text-muted-foreground transition",
+                "group inline-flex items-center gap-1.5 rounded-full border border-line bg-foreground/[0.025] px-2.5 py-1 text-[12.5px] text-muted-foreground transition",
                 "hover:border-primary/25 hover:bg-primary/[0.06] hover:text-foreground disabled:opacity-50",
               )}
             >

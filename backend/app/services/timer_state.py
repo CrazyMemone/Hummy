@@ -11,6 +11,50 @@ TIMER_ACTIVE_EVENTS = {"started", "resumed"}
 TIMER_PAUSED_EVENTS = {"paused"}
 
 
+def event_substep_id(event: dict[str, Any]) -> str | None:
+    """Substep a cui appartiene un evento timer (None = timer di step)."""
+
+    payload = event.get("payload") or {}
+    value = payload.get("substep_id")
+    return str(value) if value else None
+
+
+def split_events(
+    events: list[dict[str, Any]] | None,
+) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+    """Separa gli eventi di step da quelli dei singoli substep.
+
+    I timer dei substep riusano `timer_events` (stesso step_execution_id) con
+    `payload.substep_id`: nessuna colonna nuova e i delete per step/esecuzione
+    continuano a pulire tutto.
+    """
+
+    step_level: list[dict[str, Any]] = []
+    by_substep: dict[str, list[dict[str, Any]]] = {}
+    for event in events or []:
+        substep_id = event_substep_id(event)
+        if substep_id:
+            by_substep.setdefault(substep_id, []).append(event)
+        else:
+            step_level.append(event)
+    return step_level, by_substep
+
+
+def substep_outcome(events: list[dict[str, Any]] | None) -> dict[str, Any]:
+    """Stato finale di un substep: completed/skipped con durata, se fermato."""
+
+    ordered = sorted(events or [], key=lambda event: event.get("occurred_at") or "")
+    if not ordered or ordered[-1].get("event_type") != "stopped":
+        return {"done": False}
+    payload = ordered[-1].get("payload") or {}
+    return {
+        "done": True,
+        "skipped": bool(payload.get("skipped")),
+        "duration_seconds": int(payload.get("duration_seconds") or 0),
+        "ended_at": ordered[-1].get("occurred_at"),
+    }
+
+
 def compute_timer_state(
     events: list[dict[str, Any]] | None,
     *,

@@ -12,7 +12,7 @@ from app.agent.prompts import aliases_for
 from app.errors import HummyError
 from app.runtime import AppContext
 from app.services import execution_ops
-from app.services.bundle import build_execution_bundle
+from app.services.bundle import build_execution_bundle, substep_times
 from app.services.rag import RAGService
 from app.utils import human_duration
 
@@ -69,8 +69,27 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "get_optimized_plan",
+            "description": (
+                "Sous-chef planner: optimized schedule of the remaining steps/substeps given recipe dependencies, "
+                "available cooks and machinery. Use it for 'cosa faccio ora?', 'cosa posso fare mentre cuoce?', "
+                "'quando finiamo?', 'come recupero tempo?'."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"execution_id": {"type": "string"}},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "start_step_timer",
-            "description": "Start the timer for a recipe step. If no step is specified, use the current step.",
+            "description": (
+                "Start the timer of the next substep of a step (substeps run in recipe order; the step time is the "
+                "sum of its substeps). If no step is specified, use the current step. Several steps may run in "
+                "parallel, e.g. rinse lentils while rice is pressure cooking."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -78,6 +97,8 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "step_id": {"type": "string"},
                     "step_position": {"type": "integer", "description": "1-based step position."},
                     "step_title": {"type": "string", "description": "Step title or Italian alias, e.g. 'curry' or 'riso'."},
+                    "substep_position": {"type": "integer", "description": "1-based substep position inside the step. Omit to use the active substep (or the next one to do)."},
+                    "substep_id": {"type": "string"},
                 },
             },
         },
@@ -86,7 +107,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "stop_step_timer",
-            "description": "Stop the active (or paused) timer for a step, save the real duration and complete the step.",
+            "description": (
+                "Stop the active (or paused) substep of a step, save its real duration (end - start) and update "
+                "its average times. When the last substep is stopped the step is completed with the sum of the substeps."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -94,6 +118,8 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "step_id": {"type": "string"},
                     "step_position": {"type": "integer"},
                     "step_title": {"type": "string"},
+                    "substep_position": {"type": "integer", "description": "1-based substep position inside the step. Omit to use the active substep (or the next one to do)."},
+                    "substep_id": {"type": "string"},
                     "notes": {"type": "string"},
                 },
             },
@@ -111,6 +137,8 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "step_id": {"type": "string"},
                     "step_position": {"type": "integer"},
                     "step_title": {"type": "string"},
+                    "substep_position": {"type": "integer", "description": "1-based substep position inside the step. Omit to use the active substep (or the next one to do)."},
+                    "substep_id": {"type": "string"},
                 },
             },
         },
@@ -127,6 +155,8 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "step_id": {"type": "string"},
                     "step_position": {"type": "integer"},
                     "step_title": {"type": "string"},
+                    "substep_position": {"type": "integer", "description": "1-based substep position inside the step. Omit to use the active substep (or the next one to do)."},
+                    "substep_id": {"type": "string"},
                 },
             },
         },
@@ -146,6 +176,8 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "step_id": {"type": "string"},
                     "step_position": {"type": "integer"},
                     "step_title": {"type": "string"},
+                    "substep_position": {"type": "integer", "description": "1-based substep position inside the step. Omit to use the active substep (or the next one to do)."},
+                    "substep_id": {"type": "string"},
                 },
             },
         },
@@ -165,6 +197,8 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "step_id": {"type": "string"},
                     "step_position": {"type": "integer"},
                     "step_title": {"type": "string"},
+                    "substep_position": {"type": "integer", "description": "1-based substep position inside the step. Omit to use the active substep (or the next one to do)."},
+                    "substep_id": {"type": "string"},
                     "delta_seconds": {"type": "integer", "description": "Seconds to add (positive) or subtract (negative)."},
                     "set_elapsed_seconds": {"type": "integer", "description": "Set the exact elapsed seconds, e.g. 720 for 12 minutes."},
                     "reason": {"type": "string"},
@@ -460,6 +494,15 @@ async def _tool_get_recipe_info(
             "recipe_step_averages", filters=[("recipe_id", "eq." + recipe_id)]
         )
         average_by_step = {row["step_id"]: row for row in averages}
+        substeps_by_step: dict[str, list[dict[str, Any]]] = {}
+        if steps:
+            all_subs = await ctx.db.select(
+                "substeps",
+                filters=[("step_id", "in.(" + ",".join(step["id"] for step in steps) + ")")],
+                order="position.asc",
+            )
+            for sub in all_subs:
+                substeps_by_step.setdefault(sub["step_id"], []).append(sub)
         payload["steps"] = [
             {
                 "position": step["position"],
@@ -472,6 +515,16 @@ async def _tool_get_recipe_info(
                 "average_seconds": (average_by_step.get(step["id"]) or {}).get(
                     "average_duration_seconds"
                 ),
+                "depends_on_steps": step.get("depends_on"),
+                "substeps": [
+                    {
+                        "position": sub["position"],
+                        "description": sub.get("description"),
+                        "machinery": sub.get("machinery"),
+                        **substep_times(sub),
+                    }
+                    for sub in substeps_by_step.get(step["id"], [])
+                ],
             }
             for step in steps
         ]
@@ -529,7 +582,65 @@ async def _tool_get_execution_state(
         ),
         "running_timers": running,
         "paused_timers": paused,
+        "active_substeps": [
+            {
+                "step": f'{step["position"]}. {step["title"]}',
+                "substep": sub["position"],
+                "description": sub["description"],
+                "status": sub["status"],
+                "elapsed_seconds": sub["timer"]["elapsed_seconds"],
+                "estimate_seconds": sub["estimate"]["total_seconds"],
+            }
+            for step in bundle["steps"]
+            for sub in step.get("substeps") or []
+            if sub["status"] in ("running", "paused")
+        ],
+        "current_step_substeps": [
+            {
+                "position": sub["position"],
+                "description": sub["description"],
+                "status": sub["status"],
+                "estimate": sub["estimate"],
+                "actual_seconds": sub.get("actual_duration_seconds"),
+            }
+            for sub in (current or {}).get("substeps") or []
+        ],
+        "plan_summary": bundle["plan"]["summary"],
         "stats": bundle["stats"],
+    }
+
+
+async def _tool_get_optimized_plan(
+    ctx: AppContext, args: dict[str, Any], execution_id: str | None
+) -> dict[str, Any]:
+    bundle = await build_execution_bundle(
+        ctx, args.get("execution_id") or execution_id, include_messages=False
+    )
+    plan = bundle["plan"]
+    return {
+        "ok": True,
+        "message": plan["summary"],
+        "summary": plan["summary"],
+        "operators": plan["operators"],
+        "finish_in_seconds": plan["makespan_seconds"],
+        "sequential_seconds": plan["sequential_seconds"],
+        "saving_seconds": plan["saving_seconds"],
+        "now": plan["now"],
+        "while_waiting": plan["while_waiting"],
+        "next_tasks": [
+            {
+                "step": f'{t["step_position"]}. {t["step_title"]}',
+                "substep": t["substep_position"],
+                "description": t["description"],
+                "start_in_seconds": t["start_seconds"],
+                "duration_seconds": t["total_seconds"],
+                "human_seconds": t["human_seconds"],
+                "machine_seconds": t["machine_seconds"],
+                "operator": t["operator"],
+                "state": t["state"],
+            }
+            for t in plan["tasks"][:12]
+        ],
     }
 
 
@@ -542,6 +653,8 @@ async def _tool_start_timer(
         step_id=args.get("step_id"),
         step_position=args.get("step_position"),
         step_title=args.get("step_title"),
+        substep_id=args.get("substep_id"),
+        substep_position=args.get("substep_position"),
     )
     return result
 
@@ -555,6 +668,8 @@ async def _tool_stop_timer(
         step_id=args.get("step_id"),
         step_position=args.get("step_position"),
         step_title=args.get("step_title"),
+        substep_id=args.get("substep_id"),
+        substep_position=args.get("substep_position"),
         notes=args.get("notes"),
     )
 
@@ -568,6 +683,8 @@ async def _tool_pause_timer(
         step_id=args.get("step_id"),
         step_position=args.get("step_position"),
         step_title=args.get("step_title"),
+        substep_id=args.get("substep_id"),
+        substep_position=args.get("substep_position"),
     )
 
 
@@ -580,6 +697,8 @@ async def _tool_resume_timer(
         step_id=args.get("step_id"),
         step_position=args.get("step_position"),
         step_title=args.get("step_title"),
+        substep_id=args.get("substep_id"),
+        substep_position=args.get("substep_position"),
     )
 
 
@@ -592,6 +711,8 @@ async def _tool_reset_timer(
         step_id=args.get("step_id"),
         step_position=args.get("step_position"),
         step_title=args.get("step_title"),
+        substep_id=args.get("substep_id"),
+        substep_position=args.get("substep_position"),
     )
 
 
@@ -604,6 +725,8 @@ async def _tool_adjust_timer(
         step_id=args.get("step_id"),
         step_position=args.get("step_position"),
         step_title=args.get("step_title"),
+        substep_id=args.get("substep_id"),
+        substep_position=args.get("substep_position"),
         delta_seconds=args.get("delta_seconds"),
         set_elapsed_seconds=args.get("set_elapsed_seconds"),
         reason=args.get("reason"),
@@ -748,6 +871,7 @@ TOOL_HANDLERS: dict[str, Callable[[AppContext, dict[str, Any], str | None], Awai
     "search_recipe_knowledge": _tool_search_recipe_knowledge,
     "get_recipe_info": _tool_get_recipe_info,
     "get_execution_state": _tool_get_execution_state,
+    "get_optimized_plan": _tool_get_optimized_plan,
     "start_step_timer": _tool_start_timer,
     "stop_step_timer": _tool_stop_timer,
     "pause_step_timer": _tool_pause_timer,
@@ -779,10 +903,12 @@ def _summarise(name: str, result: dict[str, Any]) -> str:
     if name == "get_execution_state":
         current = result.get("current_step") or {}
         return f'Stato letto · step {current.get("position", "?")}'
+    if name == "get_optimized_plan":
+        return f'Piano ottimizzato · fine tra {human_duration(result.get("finish_in_seconds"))}'
     if name == "start_step_timer":
         return result.get("message", "Timer avviato")
     if name == "stop_step_timer":
-        return f'Timer fermato · {human_duration(result.get("duration_seconds"))}'
+        return f'Substep fermato · {human_duration(result.get("duration_seconds"))}'
     if name == "pause_step_timer":
         return result.get("message", "Timer in pausa")
     if name == "resume_step_timer":

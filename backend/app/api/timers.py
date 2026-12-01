@@ -42,6 +42,8 @@ async def start_timer(payload: TimerStartRequest, ctx: AppContext = Depends(get_
         step_id=payload.step_id,
         step_position=payload.step_position,
         step_title=payload.step_title,
+        substep_id=payload.substep_id,
+        substep_position=payload.substep_position,
         source="manual",
     )
     return await _respond(ctx, execution["id"], result, "start_step_timer")
@@ -56,6 +58,8 @@ async def stop_timer(payload: TimerStopRequest, ctx: AppContext = Depends(get_ct
         step_id=payload.step_id,
         step_position=payload.step_position,
         step_title=payload.step_title,
+        substep_id=payload.substep_id,
+        substep_position=payload.substep_position,
         notes=payload.notes,
         source="manual",
     )
@@ -71,6 +75,8 @@ async def pause_timer(payload: TimerStartRequest, ctx: AppContext = Depends(get_
         step_id=payload.step_id,
         step_position=payload.step_position,
         step_title=payload.step_title,
+        substep_id=payload.substep_id,
+        substep_position=payload.substep_position,
         source="manual",
     )
     return await _respond(ctx, execution["id"], result, "pause_step_timer")
@@ -85,6 +91,8 @@ async def resume_timer(payload: TimerStartRequest, ctx: AppContext = Depends(get
         step_id=payload.step_id,
         step_position=payload.step_position,
         step_title=payload.step_title,
+        substep_id=payload.substep_id,
+        substep_position=payload.substep_position,
         source="manual",
     )
     return await _respond(ctx, execution["id"], result, "resume_step_timer")
@@ -99,6 +107,8 @@ async def reset_timer(payload: TimerStartRequest, ctx: AppContext = Depends(get_
         step_id=payload.step_id,
         step_position=payload.step_position,
         step_title=payload.step_title,
+        substep_id=payload.substep_id,
+        substep_position=payload.substep_position,
         source="manual",
     )
     return await _respond(ctx, execution["id"], result, "reset_step_timer")
@@ -113,6 +123,8 @@ async def adjust_timer(payload: TimerAdjustRequest, ctx: AppContext = Depends(ge
         step_id=payload.step_id,
         step_position=payload.step_position,
         step_title=payload.step_title,
+        substep_id=payload.substep_id,
+        substep_position=payload.substep_position,
         delta_seconds=payload.delta_seconds,
         set_elapsed_seconds=payload.set_elapsed_seconds,
         reason=payload.reason or "Correzione manuale da dashboard",

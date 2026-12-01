@@ -40,12 +40,12 @@ interface HummyState {
   init: () => Promise<void>;
   refresh: () => Promise<void>;
   sendCommand: (text: string, source?: Source) => Promise<void>;
-  startTimer: (stepId: string) => Promise<void>;
-  stopTimer: (stepId: string) => Promise<void>;
-  pauseTimer: (stepId: string) => Promise<void>;
-  resumeTimer: (stepId: string) => Promise<void>;
-  resetTimer: (stepId: string) => Promise<void>;
-  adjustTimer: (stepId: string, deltaSeconds: number) => Promise<void>;
+  startTimer: (stepId: string, substepId?: string | null) => Promise<void>;
+  stopTimer: (stepId: string, substepId?: string | null) => Promise<void>;
+  pauseTimer: (stepId: string, substepId?: string | null) => Promise<void>;
+  resumeTimer: (stepId: string, substepId?: string | null) => Promise<void>;
+  resetTimer: (stepId: string, substepId?: string | null) => Promise<void>;
+  adjustTimer: (stepId: string, deltaSeconds: number, substepId?: string | null) => Promise<void>;
   skipStep: (stepId: string) => Promise<void>;
   revertStep: () => Promise<void>;
   syncSheets: () => Promise<void>;
@@ -266,31 +266,31 @@ export const useHummyStore = create<HummyState>((set, get) => ({
     }
   },
 
-  startTimer: async (stepId) => {
+  startTimer: async (stepId, substepId) => {
     const executionId = get().bundle?.execution.id;
     if (!executionId || get().actionBusy) return;
     set({ actionBusy: stepId });
     try {
-      const response = await api.startTimer(executionId, stepId);
+      const response = await api.startTimer(executionId, stepId, substepId);
       set((state) => ({
         bundle: response.bundle,
         messages: mergeMessages(state.messages, response.bundle.messages),
         clockOffset: computeClockOffset(response.bundle),
         actionBusy: null,
       }));
-      toast.success("Timer avviato", { description: response.message });
+      toast.success("Substep avviato", { description: response.message });
     } catch (error) {
       set({ actionBusy: null });
       toast.error("Timer non avviato", { description: errorMessage(error) });
     }
   },
 
-  stopTimer: async (stepId) => {
+  stopTimer: async (stepId, substepId) => {
     const executionId = get().bundle?.execution.id;
     if (!executionId || get().actionBusy) return;
     set({ actionBusy: stepId });
     try {
-      const response = await api.stopTimer(executionId, stepId);
+      const response = await api.stopTimer(executionId, stepId, substepId);
       set((state) => ({
         bundle: response.bundle,
         messages: mergeMessages(state.messages, response.bundle.messages),
@@ -298,19 +298,21 @@ export const useHummyStore = create<HummyState>((set, get) => ({
         actionBusy: null,
         agentState: "idle",
       }));
-      toast.success("Step completato", { description: response.message });
+      toast.success(response.step_completed === false ? "Substep completato" : "Step completato", {
+        description: response.message,
+      });
     } catch (error) {
       set({ actionBusy: null });
       toast.error("Timer non fermato", { description: errorMessage(error) });
     }
   },
 
-  pauseTimer: async (stepId) => {
+  pauseTimer: async (stepId, substepId) => {
     const executionId = get().bundle?.execution.id;
     if (!executionId || get().actionBusy) return;
     set({ actionBusy: stepId });
     try {
-      const response = await api.pauseTimer(executionId, stepId);
+      const response = await api.pauseTimer(executionId, stepId, substepId);
       set((state) => ({
         bundle: response.bundle,
         messages: mergeMessages(state.messages, response.bundle.messages),
@@ -324,12 +326,12 @@ export const useHummyStore = create<HummyState>((set, get) => ({
     }
   },
 
-  resumeTimer: async (stepId) => {
+  resumeTimer: async (stepId, substepId) => {
     const executionId = get().bundle?.execution.id;
     if (!executionId || get().actionBusy) return;
     set({ actionBusy: stepId });
     try {
-      const response = await api.resumeTimer(executionId, stepId);
+      const response = await api.resumeTimer(executionId, stepId, substepId);
       set((state) => ({
         bundle: response.bundle,
         messages: mergeMessages(state.messages, response.bundle.messages),
@@ -343,12 +345,12 @@ export const useHummyStore = create<HummyState>((set, get) => ({
     }
   },
 
-  resetTimer: async (stepId) => {
+  resetTimer: async (stepId, substepId) => {
     const executionId = get().bundle?.execution.id;
     if (!executionId || get().actionBusy) return;
     set({ actionBusy: stepId });
     try {
-      const response = await api.resetTimer(executionId, stepId);
+      const response = await api.resetTimer(executionId, stepId, substepId);
       set((state) => ({
         bundle: response.bundle,
         messages: mergeMessages(state.messages, response.bundle.messages),
@@ -362,12 +364,12 @@ export const useHummyStore = create<HummyState>((set, get) => ({
     }
   },
 
-  adjustTimer: async (stepId, deltaSeconds) => {
+  adjustTimer: async (stepId, deltaSeconds, substepId) => {
     const executionId = get().bundle?.execution.id;
     if (!executionId || get().actionBusy) return;
     set({ actionBusy: stepId });
     try {
-      const response = await api.adjustTimer(executionId, stepId, deltaSeconds);
+      const response = await api.adjustTimer(executionId, stepId, deltaSeconds, substepId);
       set((state) => ({
         bundle: response.bundle,
         messages: mergeMessages(state.messages, response.bundle.messages),

@@ -16,7 +16,7 @@ function ToolChips({ message }: { message: ChatMessage }) {
         <span
           key={`${trace.name}-${index}`}
           className={cn(
-            "inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-[10px]",
+            "inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-[12.5px]",
             trace.ok
               ? "border-success/20 bg-success/[0.055] text-success/90"
               : "border-destructive/25 bg-destructive/[0.06] text-destructive",
@@ -27,7 +27,7 @@ function ToolChips({ message }: { message: ChatMessage }) {
           <span className="font-medium">{toolLabel(trace.name)}</span>
           <span className="truncate text-muted-foreground/80">{trace.summary}</span>
           {trace.duration_ms ? (
-            <span className="ml-0.5 shrink-0 font-mono text-[9px] text-muted-foreground/60">
+            <span className="ml-0.5 shrink-0 font-mono text-[11.5px] text-muted-foreground">
               {trace.duration_ms}ms
             </span>
           ) : null}
@@ -44,7 +44,7 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
   if (isSystem) {
     return (
       <div className="flex justify-center py-1">
-        <div className="flex max-w-[90%] items-center gap-2 rounded-full border border-destructive/20 bg-destructive/[0.05] px-3 py-1.5 text-[10px] text-destructive/90">
+        <div className="flex max-w-[90%] items-center gap-2 rounded-full border border-destructive/20 bg-destructive/[0.05] px-3 py-1.5 text-[12.5px] text-destructive/90">
           <TriangleAlert className="size-3" />
           <span>{message.content}</span>
         </div>
@@ -63,10 +63,10 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
       <div className={cn("max-w-[86%] sm:max-w-[82%]", isUser && "flex flex-col items-end")}>
         {!isUser && (
           <div className="mb-1 flex items-center gap-1.5 pl-0.5">
-            <span className="text-[10px] font-medium text-foreground/90">Hummy</span>
-            <span className="text-[9px] text-muted-foreground/60">{formatTime(message.created_at)}</span>
+            <span className="text-[12.5px] font-medium text-foreground/90">Hummy</span>
+            <span className="text-[11.5px] text-muted-foreground">{formatTime(message.created_at)}</span>
             {message.meta?.engine === "fallback" ? (
-              <Badge variant="outline" className="h-4 px-1.5 text-[8px]">
+              <Badge variant="outline" className="h-4 px-1.5 text-[11.5px]">
                 fallback
               </Badge>
             ) : null}
@@ -75,10 +75,10 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
 
         <div
           className={cn(
-            "rounded-2xl border px-3.5 py-2.5 text-[13px] leading-relaxed",
+            "rounded-lg border px-3.5 py-2.5 text-[15px] leading-relaxed",
             isUser
-              ? "rounded-br-md border-primary/20 bg-primary/[0.105] text-foreground"
-              : "rounded-bl-md border-line bg-foreground/[0.025] text-foreground/90",
+              ? "rounded-br-sm border-primary/25 bg-primary/[0.08] text-foreground"
+              : "rounded-bl-sm border-line bg-card text-foreground",
           )}
         >
           <div className="whitespace-pre-line">{message.content}</div>
@@ -87,21 +87,21 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
 
         <div
           className={cn(
-            "mt-1 flex items-center gap-1.5 px-1 text-[9px] text-muted-foreground/55",
+            "mt-1 flex items-center gap-1.5 px-1 text-[11.5px] text-muted-foreground",
             isUser && "flex-row-reverse",
           )}
         >
           <span>{formatTime(message.created_at)}</span>
           {!isUser && message.meta ? (
             <>
-              <span className="text-muted-foreground/30">·</span>
+              <span className="text-muted-foreground">·</span>
               <span className="inline-flex items-center gap-1">
                 <Sparkles className="size-2.5" />
                 {message.meta.model || "DeepSeek"}
               </span>
               {message.meta.latency_ms ? (
                 <>
-                  <span className="text-muted-foreground/30">·</span>
+                  <span className="text-muted-foreground">·</span>
                   <span className="font-mono">{(message.meta.latency_ms / 1000).toFixed(1)}s</span>
                 </>
               ) : null}
@@ -112,7 +112,7 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
       </div>
 
       {isUser && (
-        <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg border border-foreground/10 bg-foreground/[0.05] text-[10px] font-semibold text-foreground/80">
+        <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg border border-foreground/10 bg-foreground/[0.05] text-[12.5px] font-semibold text-foreground/80">
           TU
         </div>
       )}

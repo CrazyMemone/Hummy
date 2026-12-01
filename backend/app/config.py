@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     demo_recipe_code: str = "R04"
     demo_lotto: str = "LOT-R04-2026-01"
 
+    # Sous-chef planner: numero di cuochi disponibili in linea.
+    kitchen_operators: int = Field(default=2, ge=1, le=12)
+
     # Speech to text. `auto` uses Deepgram when configured, otherwise the
     # browser Web Speech API. Can be forced to `deepgram` or `webspeech`.
     stt_provider: str = "auto"

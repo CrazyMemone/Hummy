@@ -145,23 +145,60 @@ def seed():
     steps_res = supabase.table("steps").upsert(steps_payload, on_conflict="recipe_id,position").execute()
     steps = sorted(steps_res.data, key=lambda x: x["position"])
 
-    # 4. Substeps (distinzione human vs machine)
+    # 4. Substeps con tempi uomo / macchina / totale (richiede migration 002).
+    #    Il tempo di ogni step è la somma dei tempi totali dei suoi substep.
+    def sub(step, position, description, total_min, weight, mode, human_min, machine_min, machinery=None):
+        return {
+            "step_id": steps[step - 1]["id"],
+            "position": position,
+            "description": description,
+            "ideal_time_seconds": int(total_min * 60),
+            "human_time_seconds": int(human_min * 60),
+            "machine_time_seconds": int(machine_min * 60),
+            "weight_g": weight,
+            "resource_mode": mode,
+            "machinery": machinery or steps[step - 1]["machinery"],
+        }
+
     substeps_payload = [
-        {"step_id": steps[1]["id"], "position": 1, "description": "Rinsing & loading rice", "ideal_time_seconds": 600, "weight_g": 26340.63, "resource_mode": "human", "machinery": "150 L braising pan"},
-        {"step_id": steps[1]["id"], "position": 2, "description": "Pressure cooking of rice (18 min)", "ideal_time_seconds": 18 * 60, "weight_g": 51364.23, "resource_mode": "machine", "machinery": "150 L braising pan"},
-        {"step_id": steps[1]["id"], "position": 3, "description": "Unloading & Cleaning (20 min)", "ideal_time_seconds": 20 * 60, "weight_g": 51364.23, "resource_mode": "human", "machinery": "150 L braising pan"},
+        sub(1, 1, "Weighing of all ingredients", 60, 176146.0, "human", 60, 0),
 
-        {"step_id": steps[2]["id"], "position": 1, "description": "Rinsing & loading lentils", "ideal_time_seconds": 600, "weight_g": 11930.76, "resource_mode": "human", "machinery": "Double braising pan 50+50 L"},
-        {"step_id": steps[2]["id"], "position": 2, "description": "Pressure cooking of lentils (14 min)", "ideal_time_seconds": 14 * 60, "weight_g": 26844.20, "resource_mode": "machine", "machinery": "Double braising pan 50+50 L"},
-        {"step_id": steps[2]["id"], "position": 3, "description": "Unloading & Cleaning (30 min)", "ideal_time_seconds": 30 * 60, "weight_g": 26844.20, "resource_mode": "human", "machinery": "Double braising pan 50+50 L"},
+        sub(2, 1, "Rinsing & loading rice", 10, 26340.63, "human", 10, 0),
+        sub(2, 2, "Pressure cooking of rice (18 min)", 18, 51364.23, "machine", 0, 18),
+        sub(2, 3, "Unloading & Cleaning (20 min)", 20, 51364.23, "human", 20, 0),
 
-        {"step_id": steps[3]["id"], "position": 1, "description": "Heat oil and curry at 140°C (3 min)", "ideal_time_seconds": 3 * 60, "weight_g": 4836.61, "resource_mode": "both", "machinery": "150 L braising pan"},
-        {"step_id": steps[3]["id"], "position": 2, "description": "Add leek and pumpkin and sauté (2 min)", "ideal_time_seconds": 2 * 60, "weight_g": 22267.91, "resource_mode": "both", "machinery": "150 L braising pan"},
-        {"step_id": steps[3]["id"], "position": 3, "description": "Add water, coconut milk powder, cauliflower, salt and cook at 180°C (5 min)", "ideal_time_seconds": 5 * 60, "weight_g": 58254.18, "resource_mode": "both", "machinery": "150 L braising pan"},
+        sub(3, 1, "Rinsing & loading lentils", 10, 11930.76, "human", 10, 0),
+        sub(3, 2, "Pressure cooking of lentils (14 min)", 14, 26844.20, "machine", 0, 14),
+        sub(3, 3, "Unloading & Cleaning (30 min)", 30, 26844.20, "human", 30, 0),
 
-        {"step_id": steps[4]["id"], "position": 1, "description": "Mixing lentils in curry, unloading and cleaning (20 min)", "ideal_time_seconds": 20 * 60, "weight_g": 85100.38, "resource_mode": "human", "machinery": "150 L braising pan"}
+        sub(4, 1, "Heat oil and curry at 140°C (3 min)", 3, 4836.61, "both", 3, 3),
+        sub(4, 2, "Add leek and pumpkin and sauté (2 min)", 2, 22267.91, "both", 2, 2),
+        sub(4, 3, "Add water, coconut milk powder, cauliflower, salt and cook at 180°C (5 min)", 5, 58254.18, "both", 5, 5),
+
+        sub(5, 1, "Mixing lentils in curry, unloading and cleaning (20 min)", 20, 85100.38, "human", 20, 0),
+        sub(6, 1, "Portioning 140 g rice + 220 g curry per tray", 300, 136464.61, "human", 300, 0),
+        sub(7, 1, "Blast chilling of portions to -18°C", 200, 136464.61, "machine", 0, 200),
+        sub(8, 1, "Unloading chiller & flow-pack packaging", 100, 136464.61, "both", 100, 100),
     ]
     supabase.table("substeps").upsert(substeps_payload, on_conflict="step_id,position").execute()
+
+    # Tempo step = somma substep; dipendenze reali tra gli step.
+    depends_on = {1: [], 2: [1], 3: [1], 4: [1], 5: [3, 4], 6: [2, 5], 7: [6], 8: [7]}
+    for step in steps:
+        total = sum(
+            item["ideal_time_seconds"] for item in substeps_payload if item["step_id"] == step["id"]
+        )
+        supabase.table("steps").update(
+            {"target_time_seconds": total, "depends_on": depends_on[step["position"]]}
+        ).eq("id", step["id"]).execute()
+        step["target_time_seconds"] = total
+    substeps_rows = (
+        supabase.table("substeps")
+        .select("*")
+        .in_("step_id", [step["id"] for step in steps])
+        .execute()
+        .data
+    )
 
     # 5. Versione attiva della ricetta
     version_data = {
@@ -179,7 +216,19 @@ def seed():
             "avg_portion_weight_g_sheet": 350,
             "portion_weight_procedure_g": 360,
             "packs_batch": 503,
-            "steps": [{"step_id": s["id"], "position": s["position"], "target_time_seconds": s["target_time_seconds"]} for s in steps]
+            "steps": [{"step_id": s["id"], "position": s["position"], "target_time_seconds": s["target_time_seconds"]} for s in steps],
+            # Tempi standard dei substep: il reset demo li ripristina da qui.
+            "substeps": [
+                {
+                    "substep_id": row["id"],
+                    "step_id": row["step_id"],
+                    "position": row["position"],
+                    "ideal_time_seconds": row["ideal_time_seconds"],
+                    "human_time_seconds": row.get("human_time_seconds"),
+                    "machine_time_seconds": row.get("machine_time_seconds"),
+                }
+                for row in substeps_rows
+            ],
         },
         "source": "cooki",
         "approval_status": "approved",
@@ -244,4 +293,4 @@ def seed():
 
 
 if __name__ == "__main__":
-    seed()
+    seed()

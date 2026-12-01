@@ -48,6 +48,14 @@ async def get_execution(execution_id: str, ctx: AppContext = Depends(get_ctx)) -
     return await build_execution_bundle(ctx, execution_id)
 
 
+@router.get("/executions/{execution_id}/plan")
+async def get_plan(execution_id: str, ctx: AppContext = Depends(get_ctx)) -> dict:
+    """Piano ottimizzato (sous-chef) per i substep rimanenti."""
+
+    bundle = await build_execution_bundle(ctx, execution_id, include_messages=False)
+    return bundle["plan"]
+
+
 @router.post("/commands", response_model=CommandResponse)
 async def post_command(payload: CommandRequest, ctx: AppContext = Depends(get_ctx)) -> dict:
     result = await handle_command(

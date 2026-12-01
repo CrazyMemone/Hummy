@@ -158,6 +158,10 @@ DEEPGRAM_SAMPLE_RATE=16000
 Se il progetto Supabase è nuovo, esegui `supabase/migrations/001_public_schema.sql` nello SQL Editor.  
 Se stai usando il progetto già popolato (R04 — Grain Salad), puoi saltare questo passaggio.
 
+**Sempre** (anche sul progetto già popolato), esegui una volta `supabase/migrations/002_substep_times_and_planner.sql`:
+aggiunge tempi uomo/macchina e medie ai substep, le dipendenze tra step e i substep mancanti della R04.
+È solo additiva e si può rieseguire senza danni.
+
 Per rigenerare i dati demo:
 
 **Windows:**
@@ -334,6 +338,45 @@ La build di produzione rimuove l'indicatore dev di Next.js e rende la UI più pu
 
 ---
 
+## Tempi per substep e piano sous-chef
+
+**Tempi** (tutti in secondi, aggiornati come medie):
+
+| Tempo | Dove | Significato |
+|---|---|---|
+| tempo totale substep | `substeps.ideal_time_seconds` | fine − avvio del substep |
+| tempo uomo substep | `substeps.human_time_seconds` | lavoro dell'operatore |
+| tempo macchina substep | `substeps.machine_time_seconds` | lavoro del macchinario |
+| medie substep | `substeps.avg_total/human/machine_seconds`, `sample_count` | aggiornate a ogni substep fermato |
+| tempo totale step | calcolato | **somma** dei tempi totali dei substep |
+
+**Timer per substep.** Ogni step si esegue avviando i suoi substep nell'ordine della ricetta
+(pulsante ▶ sul substep, "Avvia substep N", oppure a voce: *"avvia il timer delle lenticchie"*,
+*"ferma il substep 2"*). Fermando un substep si salva la durata reale e si aggiorna la sua media;
+uomo e macchina sono ripartiti in proporzione ai tempi base. Fermando l'ultimo substep lo step si
+completa con durata = somma dei substep. Pausa, ripresa, reset e ±1 min agiscono sul substep attivo.
+Step diversi possono essere in corso **in parallelo**.
+
+**Piano sous-chef** (`backend/app/services/planner.py`). A ogni aggiornamento il backend
+ripianifica tutti i substep rimanenti con un *list scheduling* sul cammino critico, rispettando:
+
+- l'ordine dei substep dentro ogni step;
+- le dipendenze tra step (`steps.depends_on`, es. lo step 5 parte dopo 3 e 4);
+- i cuochi disponibili (`KITCHEN_OPERATORS`, default 2), occupati solo per il **tempo uomo**;
+- un macchinario per step alla volta (la brasiera resta occupata fino a scarico e pulizia).
+
+Così, mentre una macchina lavora da sola (es. cottura in pressione), il piano assegna al cuoco
+libero il prossimo lavoro sbloccato. Nella timeline il pannello **Piano sous-chef** mostra cosa
+avviare adesso, cosa fare nel frattempo, il risparmio rispetto all'esecuzione in sequenza e un
+Gantt per cuoco/macchinario. L'agente usa il tool `get_optimized_plan` ("cosa faccio ora?",
+"cosa posso fare mentre cuoce?") e propone il passo successivo dopo ogni avvio/stop.
+Endpoint: `GET /api/executions/{id}/plan`.
+
+Per vedere bene l'ottimizzazione usa **"Ricomincia da capo"**: dallo step 1 il piano parallelizza
+riso e lenticchie (−54 min con 2 cuochi sulla R04).
+
+---
+
 ## Reset demo
 
 Pulsante ↺ nell'header, oppure:
@@ -440,7 +483,8 @@ Il backend appende una riga con data, ricetta, versione, lotto, batch, macchinar
 | GET | `/api/bootstrap` | Bundle completo + esecuzioni recenti |
 | GET | `/api/executions/{id}` | Bundle esecuzione (step, timer, messaggi) |
 | POST | `/api/commands` | Comando testuale/voce all'agente |
-| POST | `/api/timers/start` | Avvio timer manuale (fallback UI) |
+| GET | `/api/executions/{id}/plan` | Piano ottimizzato sous-chef |
+| POST | `/api/timers/start` | Avvio del prossimo substep (o `substep_id`) |
 | POST | `/api/timers/stop` | Stop timer + completamento step |
 | POST | `/api/timers/pause` | Pausa timer senza completare |
 | POST | `/api/timers/resume` | Ripresa timer |

@@ -1,38 +1,36 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Inter, JetBrains_Mono } from "next/font/google";
+import { Atkinson_Hyperlegible_Mono, Atkinson_Hyperlegible_Next } from "next/font/google";
 
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { Toaster } from "@/components/ui/toaster";
 
 import "./globals.css";
 
-const inter = Inter({
+// Atkinson Hyperlegible (Braille Institute): lettere che non si confondono,
+// leggibili da lontano e di sfuggita, come serve allo chef in linea.
+const atkinson = Atkinson_Hyperlegible_Next({
   subsets: ["latin"],
-  variable: "--font-inter",
+  variable: "--font-atkinson",
   display: "swap",
+  weight: ["400", "500", "600", "700", "800"],
 });
 
-const fraunces = Fraunces({
+// Solo per cronometri e durate: cifre a larghezza fissa che non "ballano".
+const atkinsonMono = Atkinson_Hyperlegible_Mono({
   subsets: ["latin"],
-  variable: "--font-fraunces",
+  variable: "--font-atkinson-mono",
   display: "swap",
-  axes: ["SOFT", "WONK"],
-});
-
-const jetbrains = JetBrains_Mono({
-  subsets: ["latin"],
-  variable: "--font-jetbrains",
-  display: "swap",
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
-  title: "Hummy · Sous-chef AI",
+  title: "Humamy Sous-chef",
   description:
     "Agente AI per cucine professionali: RAG sulle ricette, timer vocali e timeline di produzione in tempo reale.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0a0c",
+  themeColor: "#00664a",
   width: "device-width",
   initialScale: 1,
 };
@@ -42,7 +40,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html
       lang="it"
       suppressHydrationWarning
-      className={`${inter.variable} ${fraunces.variable} ${jetbrains.variable}`}
+      className={`${atkinson.variable} ${atkinsonMono.variable}`}
     >
       <body className="min-h-dvh font-sans">
         <ThemeProvider>

@@ -177,7 +177,7 @@ export function PttBar() {
   return (
     <div className="relative z-20 border-t border-line bg-background/75 backdrop-blur-xl">
       <div className="mx-auto max-w-[1800px] px-3 py-3 sm:px-6">
-        <div className="flex flex-col gap-3 rounded-2xl border border-line bg-panel/95 p-2.5 shadow-[0_-20px_60px_-40px_rgba(0,0,0,1)] sm:flex-row sm:items-center sm:gap-4 sm:p-3">
+        <div className="flex flex-col gap-3 rounded-lg border border-line bg-panel p-2.5 sm:flex-row sm:items-center sm:gap-4 sm:p-3">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <div className="relative shrink-0">
               {pressed ? (
@@ -204,7 +204,7 @@ export function PttBar() {
                 className={cn(
                   "relative grid size-[54px] touch-none select-none place-items-center rounded-full border transition-all duration-200",
                   pressed
-                    ? "scale-105 border-primary bg-primary text-primary-foreground shadow-[0_0_40px_-8px_rgba(184,118,12,0.55)]"
+                    ? "scale-105 border-signal bg-signal text-signal-foreground"
                     : "border-primary/30 bg-primary/[0.09] text-primary hover:border-primary/50 hover:bg-primary/[0.14]",
                 )}
               >
@@ -216,7 +216,7 @@ export function PttBar() {
                       key={index}
                       className={cn(
                         "w-[2.5px] rounded-full transition-all duration-75",
-                        pressed ? "bg-primary-foreground/80" : "bg-primary/50",
+                        pressed ? "bg-signal-foreground/80" : "bg-primary/50",
                       )}
                       style={{
                         height: `${Math.max(3, 3 + level * factor * 12)}px`,
@@ -231,8 +231,8 @@ export function PttBar() {
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   className={cn(
-                    "text-[9px] font-medium uppercase tracking-[0.18em]",
-                    pressed ? "text-primary" : "text-muted-foreground/55",
+                    "text-[11.5px] font-medium",
+                    pressed ? "text-primary" : "text-muted-foreground",
                   )}
                 >
                   {pressed
@@ -241,12 +241,12 @@ export function PttBar() {
                       ? "Elaborazione"
                       : "Push-to-talk"}
                 </span>
-                <kbd className="rounded border border-foreground/10 bg-foreground/[0.05] px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">
+                <kbd className="rounded border border-foreground/10 bg-foreground/[0.05] px-1.5 py-0.5 font-mono text-[11.5px] text-muted-foreground">
                   {keyLabel}
                 </kbd>
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[8px] font-medium uppercase tracking-[0.12em]",
+                    "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11.5px] font-medium",
                     provider === "deepgram"
                       ? "border-success/25 bg-success/[0.08] text-success"
                       : "border-foreground/10 bg-foreground/[0.03] text-muted-foreground/70",
@@ -263,7 +263,7 @@ export function PttBar() {
                     : "Web Speech"}
                 </span>
                 {!engineSupported ? (
-                  <span className="hidden text-[9px] text-destructive/80 sm:inline">
+                  <span className="hidden text-[11.5px] text-destructive/80 sm:inline">
                     voce non supportata
                   </span>
                 ) : null}
@@ -271,7 +271,7 @@ export function PttBar() {
               <p
                 aria-live="polite"
                 className={cn(
-                  "mt-1 truncate text-[12px] leading-tight",
+                  "mt-1 truncate text-[14px] leading-tight",
                   engineError
                     ? "text-destructive"
                     : pressed
@@ -298,9 +298,9 @@ export function PttBar() {
                 }}
                 disabled={sending}
                 placeholder="Scrivi un comando per Hummy…"
-                className="h-10 border-line bg-foreground/[0.03] pr-9 text-[12px] placeholder:text-muted-foreground/45 focus-visible:border-primary/40"
+                className="h-10 border-line bg-foreground/[0.03] pr-9 text-[14px] placeholder:text-muted-foreground focus-visible:border-primary/40"
               />
-              <span className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 text-muted-foreground/35 sm:flex">
+              <span className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 text-muted-foreground sm:flex">
                 <CornerDownLeft className="size-3" />
               </span>
             </div>
@@ -316,7 +316,7 @@ export function PttBar() {
           </div>
         </div>
 
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[9px] text-muted-foreground/45">
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[11.5px] text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <Sparkles className="size-2.5 text-primary/60" />
             DeepSeek V4.1 Flash · RAG su Supabase pgvector · tool calling
@@ -329,7 +329,7 @@ export function PttBar() {
               )}
             />
             {agentState === "idle" ? "Sistema pronto" : "Agente attivo"}
-            <span className="text-muted-foreground/25">·</span>
+            <span className="text-muted-foreground">·</span>
             Toggle voce <span className="font-mono text-foreground/60">{keyLabel}</span>
           </span>
         </div>

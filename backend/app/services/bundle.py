@@ -7,8 +7,134 @@ from typing import Any
 
 from app.errors import NotFoundError
 from app.runtime import AppContext
-from app.services.timer_state import compute_timer_state
+from app.services.planner import build_plan
+from app.services.timer_state import compute_timer_state, split_events, substep_outcome
 from app.utils import iso, seconds_since, utcnow
+
+
+def _int_or_none(value: Any) -> int | None:
+    if value is None or value == "":
+        return None
+    try:
+        return int(round(float(value)))
+    except (TypeError, ValueError):
+        return None
+
+
+def substep_times(sub: dict[str, Any]) -> dict[str, Any]:
+    """Tempi base, medie e stima (media se disponibile, altrimenti base).
+
+    Funziona anche se la migration 002 non è ancora applicata: in quel caso
+    uomo/macchina sono derivati da `resource_mode`.
+    """
+
+    total = _int_or_none(sub.get("ideal_time_seconds")) or 0
+    mode = (sub.get("resource_mode") or "human").lower()
+    human = _int_or_none(sub.get("human_time_seconds"))
+    machine = _int_or_none(sub.get("machine_time_seconds"))
+    if human is None:
+        human = 0 if mode == "machine" else total
+    if machine is None:
+        machine = 0 if mode == "human" else total
+    base = {"total_seconds": total, "human_seconds": human, "machine_seconds": machine}
+
+    samples = _int_or_none(sub.get("sample_count")) or 0
+    avg_total = _int_or_none(sub.get("avg_total_seconds"))
+    average = None
+    if samples > 0 and avg_total is not None:
+        average = {
+            "total_seconds": avg_total,
+            "human_seconds": _int_or_none(sub.get("avg_human_seconds")) or 0,
+            "machine_seconds": _int_or_none(sub.get("avg_machine_seconds")) or 0,
+            "samples": samples,
+        }
+    estimate = dict(average or base)
+    estimate.pop("samples", None)
+    estimate["source"] = "media" if average else "base"
+    return {"base": base, "average": average, "estimate": estimate}
+
+
+def _decorate_substep(
+    sub: dict[str, Any],
+    events: list[dict[str, Any]],
+    *,
+    step_status: str,
+    now: Any,
+) -> dict[str, Any]:
+    times = substep_times(sub)
+    state = compute_timer_state(events, now=now)
+    outcome = substep_outcome(events)
+    if outcome["done"]:
+        status = "skipped" if outcome["skipped"] else "completed"
+    elif state["running"]:
+        status = "running"
+    elif state["paused"]:
+        status = "paused"
+    elif step_status in ("completed", "skipped"):
+        # Step chiuso senza cronometrare questo substep.
+        status = step_status
+    else:
+        status = "pending"
+    active = status in ("running", "paused")
+    return {
+        "id": sub["id"],
+        "position": sub["position"],
+        "description": sub.get("description"),
+        "ideal_time_seconds": sub.get("ideal_time_seconds"),
+        "weight_g": sub.get("weight_g"),
+        "resource_mode": sub.get("resource_mode"),
+        "machinery": sub.get("machinery"),
+        "base": times["base"],
+        "average": times["average"],
+        "estimate": times["estimate"],
+        "status": status,
+        "actual_duration_seconds": outcome.get("duration_seconds") if outcome["done"] else None,
+        "ended_at": outcome.get("ended_at"),
+        "timer": {
+            "running": state["running"],
+            "paused": state["paused"] and not state["running"],
+            "started_at": state["started_at"],
+            "paused_at": state["paused_at"],
+            "elapsed_seconds": state["elapsed_seconds"] if active else 0,
+            "base_elapsed_seconds": state["base_elapsed_seconds"] if active else 0,
+            "target_seconds": times["estimate"]["total_seconds"],
+            "last_event_type": state["last_event_type"],
+            "exists": state["exists"],
+        },
+    }
+
+
+def _aggregate_step_timer(
+    substeps: list[dict[str, Any]], target: int | None
+) -> dict[str, Any]:
+    """Timer dello step = somma dei substep (fatti + quello attivo)."""
+
+    running = next((s for s in substeps if s["timer"]["running"]), None)
+    paused = next((s for s in substeps if s["timer"]["paused"]), None)
+    active = running or paused
+    elapsed = sum(
+        int(s.get("actual_duration_seconds") or 0)
+        for s in substeps
+        if s["status"] == "completed"
+    ) + (active["timer"]["elapsed_seconds"] if active else 0)
+    base_elapsed = sum(
+        int(s.get("actual_duration_seconds") or 0)
+        for s in substeps
+        if s["status"] == "completed"
+    ) + (active["timer"]["base_elapsed_seconds"] if active else 0)
+    starts = [s["timer"]["started_at"] for s in substeps if s["timer"]["started_at"]]
+    return {
+        "running": bool(running),
+        "paused": bool(paused) and not running,
+        "started_at": min(starts) if starts else None,
+        "paused_at": paused["timer"]["paused_at"] if paused and not running else None,
+        "elapsed_seconds": elapsed,
+        "base_elapsed_seconds": base_elapsed,
+        "target_seconds": target,
+        "last_event_type": (active or {}).get("timer", {}).get("last_event_type"),
+        "exists": any(s["timer"]["exists"] for s in substeps),
+        "active_substep_id": active["id"] if active else None,
+    }
 
 
 async def build_execution_bundle(
@@ -117,24 +243,59 @@ async def build_execution_bundle(
         if step["id"] == current_step_id and status == "pending":
             status = "current"
 
-        target = step.get("target_time_seconds")
-        timer_state = compute_timer_state(
-            events_by_step_exec.get(step_exec.get("id") or "", []),
-            now=now,
+        step_events, events_by_substep = split_events(
+            events_by_step_exec.get(step_exec.get("id") or "", [])
         )
-        timer = {
-            "running": timer_state["running"],
-            "paused": timer_state["paused"],
-            "started_at": timer_state["started_at"],
-            "paused_at": timer_state["paused_at"],
-            "elapsed_seconds": timer_state["elapsed_seconds"],
-            "base_elapsed_seconds": timer_state["base_elapsed_seconds"],
-            "target_seconds": target,
-            "last_event_type": timer_state["last_event_type"],
-            "exists": timer_state["exists"],
-        }
+        raw_substeps = substeps_by_step.get(step["id"], [])
+        decorated_subs = [
+            _decorate_substep(
+                sub,
+                events_by_substep.get(str(sub["id"]), []),
+                step_status=status,
+                now=now,
+            )
+            for sub in raw_substeps
+        ]
 
         average = averages_by_step.get(step["id"])
+        average_seconds = (average or {}).get("average_duration_seconds")
+        average_samples = (average or {}).get("sample_count", 0)
+
+        if decorated_subs:
+            # Tempo totale step = somma dei tempi totali dei substep.
+            target = sum(s["base"]["total_seconds"] for s in decorated_subs)
+            estimated = sum(s["estimate"]["total_seconds"] for s in decorated_subs)
+            human_total = sum(s["estimate"]["human_seconds"] for s in decorated_subs)
+            machine_total = sum(s["estimate"]["machine_seconds"] for s in decorated_subs)
+            sub_samples = [s["average"]["samples"] for s in decorated_subs if s["average"]]
+            if sub_samples:
+                average_seconds = estimated
+                average_samples = min(sub_samples)
+            timer = _aggregate_step_timer(decorated_subs, estimated)
+            next_sub = next(
+                (s for s in decorated_subs if s["status"] == "pending"), None
+            )
+        else:
+            target = step.get("target_time_seconds")
+            estimated = int(average_seconds or target or 0) if average_seconds else target
+            human_total = int(target or 0)
+            machine_total = 0
+            timer_state = compute_timer_state(step_events, now=now)
+            timer = {
+                "running": timer_state["running"],
+                "paused": timer_state["paused"],
+                "started_at": timer_state["started_at"],
+                "paused_at": timer_state["paused_at"],
+                "elapsed_seconds": timer_state["elapsed_seconds"],
+                "base_elapsed_seconds": timer_state["base_elapsed_seconds"],
+                "target_seconds": target,
+                "last_event_type": timer_state["last_event_type"],
+                "exists": timer_state["exists"],
+                "active_substep_id": None,
+            }
+            next_sub = None
+
+        depends_on = step.get("depends_on")
         decorated_steps.append(
             {
                 "id": step["id"],
@@ -143,6 +304,10 @@ async def build_execution_bundle(
                 "description_verbose": step.get("description_verbose"),
                 "description_synthetic": step.get("description_synthetic"),
                 "target_time_seconds": target,
+                "estimated_time_seconds": estimated,
+                "human_time_seconds": human_total,
+                "machine_time_seconds": machine_total,
+                "depends_on": [int(p) for p in depends_on] if depends_on is not None else None,
                 "timer_required": step.get("timer_required", False),
                 "machinery": step.get("machinery"),
                 "yield_g": step.get("yield_g"),
@@ -154,20 +319,11 @@ async def build_execution_bundle(
                 "notes": step_exec.get("notes"),
                 "step_execution_id": step_exec.get("id"),
                 "timer": timer,
-                "average_duration_seconds": (average or {}).get("average_duration_seconds"),
-                "average_sample_count": (average or {}).get("sample_count", 0),
-                "substeps": [
-                    {
-                        "id": sub["id"],
-                        "position": sub["position"],
-                        "description": sub["description"],
-                        "ideal_time_seconds": sub.get("ideal_time_seconds"),
-                        "weight_g": sub.get("weight_g"),
-                        "resource_mode": sub.get("resource_mode"),
-                        "machinery": sub.get("machinery"),
-                    }
-                    for sub in substeps_by_step.get(step["id"], [])
-                ],
+                "average_duration_seconds": average_seconds,
+                "average_sample_count": average_samples,
+                "active_substep_id": timer.get("active_substep_id"),
+                "next_substep_id": next_sub["id"] if next_sub else None,
+                "substeps": decorated_subs,
             }
         )
 
@@ -178,12 +334,9 @@ async def build_execution_bundle(
     if current is None:
         current = next((step for step in decorated_steps if step["status"] == "current"), None)
 
+    plan = build_plan(decorated_steps, operators=ctx.settings.kitchen_operators)
     estimated_total = sum(int(step.get("target_time_seconds") or 0) for step in decorated_steps)
-    estimated_remaining = sum(
-        int(step.get("target_time_seconds") or 0)
-        for step in decorated_steps
-        if step["status"] not in ("completed", "skipped")
-    )
+    estimated_remaining = int(plan["makespan_seconds"])
     elapsed_seconds = seconds_since(execution.get("started_at"), now=now)
 
     return {
@@ -204,7 +357,10 @@ async def build_execution_bundle(
             "current_position": (current or {}).get("position"),
             "estimated_total_seconds": estimated_total,
             "estimated_remaining_seconds": estimated_remaining,
+            "sequential_remaining_seconds": int(plan["sequential_seconds"]),
+            "optimized_saving_seconds": int(plan["saving_seconds"]),
             "elapsed_seconds": elapsed_seconds,
         },
+        "plan": plan,
         "server_time": iso(now),
     }

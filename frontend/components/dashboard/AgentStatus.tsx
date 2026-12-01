@@ -69,7 +69,7 @@ export function AgentStatus({ compact = false }: { compact?: boolean }) {
         <div className="flex items-center gap-2">
           <span
             className={cn(
-              "truncate text-[11px] font-medium",
+              "truncate text-[13px] font-medium",
               agentState === "error" ? "text-destructive" : "text-foreground",
             )}
           >
@@ -80,12 +80,12 @@ export function AgentStatus({ compact = false }: { compact?: boolean }) {
           ) : null}
         </div>
         {!compact && detail ? (
-          <p className="truncate text-[10px] text-muted-foreground/80">{detail}</p>
+          <p className="truncate text-[12.5px] text-muted-foreground/80">{detail}</p>
         ) : null}
       </div>
 
       {!compact && agentState === "idle" ? (
-        <span className="hidden font-mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground/50 sm:inline">
+        <span className="hidden font-mono text-[11.5px] text-muted-foreground sm:inline">
           ready
         </span>
       ) : null}

@@ -15,7 +15,6 @@ import {
 
 import { Logo } from "@/components/brand/Logo";
 import { ThemeToggle } from "@/components/dashboard/ThemeToggle";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -57,28 +56,28 @@ export function HeaderBar() {
 
   return (
     <TooltipProvider delayDuration={250}>
-      <header className="relative z-30 border-b border-line bg-background/70 backdrop-blur-xl">
+      <header className="relative z-30 bg-brand text-brand-foreground">
         <div className="mx-auto flex h-[68px] max-w-[1800px] items-center gap-4 px-4 sm:px-6">
-          <Logo />
+          <Logo tone="onBrand" />
 
-          <div className="mx-1 hidden h-8 w-px bg-foreground/[0.08] lg:block" />
+          <div className="mx-1 hidden h-9 w-px bg-white/20 lg:block" />
 
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="hidden rounded-md border border-foreground/10 bg-foreground/[0.04] px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-muted-foreground sm:inline-flex">
+              <span className="hidden rounded-sm bg-white/12 px-1.5 py-0.5 font-mono text-[12px] font-semibold text-white sm:inline-flex">
                 {recipe.cooki_recipe_id || "R04"}
               </span>
-              <h1 className="truncate font-display text-lg font-semibold tracking-tight text-foreground sm:text-[21px]">
+              <h1 className="truncate text-lg font-bold tracking-[-0.01em] text-white sm:text-[21px]">
                 {recipe.name}
               </h1>
-              <Badge variant="outline" className="hidden font-mono sm:inline-flex">
+              <span className="hidden rounded-sm border border-white/25 px-2 py-[3px] font-mono text-[12px] text-white/85 sm:inline-flex">
                 {execution.lotto || "LOT-DEMO"}
-              </Badge>
-              <Badge variant="success" className="hidden md:inline-flex">
+              </span>
+              <span className="hidden rounded-sm bg-signal px-2 py-[3px] text-[12px] font-bold text-signal-foreground md:inline-flex">
                 {stats.progress_pct}% completato
-              </Badge>
+              </span>
             </div>
-            <div className="mt-0.5 flex items-center gap-3 text-[11px] text-muted-foreground">
+            <div className="mt-0.5 flex items-center gap-3 text-[12.5px] text-white/75">
               <span className="hidden items-center gap-1 sm:flex">
                 <ChefHat className="size-3" />
                 Batch {formatGrams(execution.batch_size_total)}
@@ -95,10 +94,10 @@ export function HeaderBar() {
             <Tooltip>
               <TooltipTrigger asChild>
                 <div
-                  className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium sm:flex ${
+                  className={`hidden items-center gap-1.5 rounded-sm px-2.5 py-1 text-[12px] font-semibold sm:flex ${
                     wsConnected
-                      ? "border-success/20 bg-success/[0.06] text-success"
-                      : "border-destructive/25 bg-destructive/[0.06] text-destructive"
+                      ? "bg-white/12 text-white"
+                      : "bg-destructive text-white"
                   }`}
                 >
                   {wsConnected ? <Wifi className="size-3" /> : <WifiOff className="size-3" />}
@@ -117,7 +116,11 @@ export function HeaderBar() {
                 <Button
                   variant="ghost"
                   size="iconSm"
-                  className={voiceOutput ? "text-primary" : ""}
+                  className={
+                    voiceOutput
+                      ? "text-signal hover:bg-white/10 hover:text-signal"
+                      : "text-white/75 hover:bg-white/10 hover:text-white"
+                  }
                   onClick={() => setVoiceOutput(!voiceOutput)}
                   aria-label="Attiva risposta vocale"
                 >
@@ -138,7 +141,7 @@ export function HeaderBar() {
               size="sm"
               onClick={() => void syncSheets()}
               disabled={syncing}
-              className="hidden gap-1.5 sm:inline-flex"
+              className="hidden gap-1.5 border-white/30 text-white hover:border-white/50 hover:bg-white/10 sm:inline-flex"
             >
               {syncing ? (
                 <Loader2 className="size-3.5 animate-spin" />
@@ -154,6 +157,7 @@ export function HeaderBar() {
                   variant="ghost"
                   size="iconSm"
                   onClick={() => setResetOpen(true)}
+                  className="text-white/75 hover:bg-white/10 hover:text-white"
                   aria-label="Ripristina demo"
                 >
                   <RotateCcw className="size-4" />
@@ -162,11 +166,9 @@ export function HeaderBar() {
               <TooltipContent>Ripristina la demo allo step 4</TooltipContent>
             </Tooltip>
 
-            <div className="ml-0.5 hidden items-center gap-1.5 rounded-lg border border-foreground/10 bg-foreground/[0.025] px-2 py-1.5 sm:flex">
-              <span className="text-[9px] uppercase tracking-[0.18em] text-muted-foreground/70">
-                PTT
-              </span>
-              <kbd className="rounded border border-foreground/10 bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-foreground">
+            <div className="ml-0.5 hidden items-center gap-1.5 rounded-sm border border-white/25 px-2 py-1 sm:flex">
+              <span className="text-[12px] text-white/75">Parla</span>
+              <kbd className="rounded-sm bg-white px-1.5 py-0.5 font-mono text-[12px] font-bold text-brand">
                 {pttKey}
               </kbd>
             </div>

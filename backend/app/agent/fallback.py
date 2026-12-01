@@ -68,6 +68,21 @@ def _find_step(text: str, steps: list[dict[str, Any]], current_step_id: str | No
     return best[1] if best else None
 
 
+ORDINALS = {"primo": 1, "prima": 1, "secondo": 2, "seconda": 2, "terzo": 3, "terza": 3, "quarto": 4, "quarta": 4}
+
+
+def _find_substep_position(folded: str) -> int | None:
+    match = re.search(r"\b(?:sub ?step|substep|sottostep|sotto step|sotto-step)\s*(\d+)\b", folded)
+    if match:
+        return int(match.group(1))
+    for word, value in {**ITALIAN_NUMBERS, **ORDINALS}.items():
+        if re.search(rf"\b(?:sub ?step|substep|sottostep|sotto step)\s+{word}\b", folded) or re.search(
+            rf"\b{word}\s+(?:sub ?step|substep|sottostep|sotto step)\b", folded
+        ):
+            return value
+    return None
+
+
 def _find_ingredient(text: str, ingredients: list[dict[str, Any]]) -> dict[str, Any] | None:
     folded = _fold(text)
     matches = [
@@ -171,9 +186,24 @@ async def run_fallback(
     current_step = next(
         (step for step in steps if step["id"] == execution.get("current_step_id")), None
     )
-    step = _find_step(text, steps, execution.get("current_step_id"))
+    # "sub step 2" non deve essere letto come "step 2".
+    step_text = re.sub(
+        r"\b(?:sub ?step|substep|sottostep|sotto[ -]step)\s*\w+", " ", text, flags=re.IGNORECASE
+    )
+    step = _find_step(step_text, steps, execution.get("current_step_id"))
+
+    substep_position = _find_substep_position(folded)
 
     async def call(name: str, args: dict[str, Any]) -> ToolOutcome:
+        if substep_position and name in {
+            "start_step_timer",
+            "stop_step_timer",
+            "pause_step_timer",
+            "resume_step_timer",
+            "reset_step_timer",
+            "adjust_step_timer",
+        }:
+            args = {**args, "substep_position": substep_position}
         return await execute_tool(ctx, name, args, execution_id=execution_id)
 
     # --- Actions -----------------------------------------------------------
@@ -189,6 +219,14 @@ async def run_fallback(
     ):
         outcome = await call("revert_to_previous_step", {})
         return _finish(outcome, source, reason, bundle=bundle)
+
+    if re.search(
+        r"(cosa (faccio|posso fare|devo fare|facciamo)|mentre (cuoce|aspetto|lavora|va)|\bpiano\b|ottimizz|"
+        r"quando fini|prossim[oa] (cosa|lavoro|azione|mossa)|recuper|tempo morto|in parallelo)",
+        folded,
+    ):
+        outcome = await call("get_optimized_plan", {})
+        return _finish(outcome, source, reason)
 
     if re.search(r"\b(pausa|pausare|sospendi|sospendere|metti in pausa|hold)\b", folded):
         args = {"step_position": step["position"]} if step else {}

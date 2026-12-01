@@ -75,42 +75,68 @@ export const api = {
       body: JSON.stringify({ execution_id: executionId, text, source }),
     }),
 
-  startTimer: (executionId: string, stepId: string) =>
+  startTimer: (executionId: string, stepId: string, substepId?: string | null) =>
     request<TimerResponse>("/api/timers/start", {
       method: "POST",
-      body: JSON.stringify({ execution_id: executionId, step_id: stepId }),
+      body: JSON.stringify({
+        execution_id: executionId,
+        step_id: stepId,
+        substep_id: substepId || undefined,
+      }),
     }),
 
-  stopTimer: (executionId: string, stepId: string) =>
+  stopTimer: (executionId: string, stepId: string, substepId?: string | null) =>
     request<TimerResponse>("/api/timers/stop", {
       method: "POST",
-      body: JSON.stringify({ execution_id: executionId, step_id: stepId }),
+      body: JSON.stringify({
+        execution_id: executionId,
+        step_id: stepId,
+        substep_id: substepId || undefined,
+      }),
     }),
 
-  pauseTimer: (executionId: string, stepId: string) =>
+  pauseTimer: (executionId: string, stepId: string, substepId?: string | null) =>
     request<TimerResponse>("/api/timers/pause", {
       method: "POST",
-      body: JSON.stringify({ execution_id: executionId, step_id: stepId }),
+      body: JSON.stringify({
+        execution_id: executionId,
+        step_id: stepId,
+        substep_id: substepId || undefined,
+      }),
     }),
 
-  resumeTimer: (executionId: string, stepId: string) =>
+  resumeTimer: (executionId: string, stepId: string, substepId?: string | null) =>
     request<TimerResponse>("/api/timers/resume", {
       method: "POST",
-      body: JSON.stringify({ execution_id: executionId, step_id: stepId }),
+      body: JSON.stringify({
+        execution_id: executionId,
+        step_id: stepId,
+        substep_id: substepId || undefined,
+      }),
     }),
 
-  resetTimer: (executionId: string, stepId: string) =>
+  resetTimer: (executionId: string, stepId: string, substepId?: string | null) =>
     request<TimerResponse>("/api/timers/reset", {
       method: "POST",
-      body: JSON.stringify({ execution_id: executionId, step_id: stepId }),
+      body: JSON.stringify({
+        execution_id: executionId,
+        step_id: stepId,
+        substep_id: substepId || undefined,
+      }),
     }),
 
-  adjustTimer: (executionId: string, stepId: string, deltaSeconds: number) =>
+  adjustTimer: (
+    executionId: string,
+    stepId: string,
+    deltaSeconds: number,
+    substepId?: string | null,
+  ) =>
     request<TimerResponse>("/api/timers/adjust", {
       method: "POST",
       body: JSON.stringify({
         execution_id: executionId,
         step_id: stepId,
+        substep_id: substepId || undefined,
         delta_seconds: deltaSeconds,
         reason: "Correzione manuale da dashboard",
       }),

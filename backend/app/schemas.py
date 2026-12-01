@@ -19,6 +19,9 @@ class TimerStartRequest(BaseModel):
     step_id: str | None = None
     step_position: int | None = None
     step_title: str | None = None
+    # Opzionali: se assenti si usa il substep attivo o il prossimo da fare.
+    substep_id: str | None = None
+    substep_position: int | None = None
 
 
 class TimerStopRequest(TimerStartRequest):

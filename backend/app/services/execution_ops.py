@@ -19,7 +19,7 @@ from app.agent.prompts import aliases_for
 from app.errors import NotFoundError, OperationError
 from app.runtime import AppContext
 from app.services.bundle import build_execution_bundle
-from app.services.timer_state import compute_timer_state
+from app.services.timer_state import compute_timer_state, split_events
 from app.utils import human_duration, iso, utcnow
 
 logger = logging.getLogger(__name__)
@@ -147,7 +147,16 @@ async def timer_events(ctx: AppContext, step_execution_id: str) -> list[dict[str
 
 
 async def timer_state(ctx: AppContext, step_execution_id: str) -> dict[str, Any]:
-    return compute_timer_state(await timer_events(ctx, step_execution_id))
+    """Stato del timer *di step* (gli eventi dei substep sono esclusi)."""
+
+    step_events, _ = split_events(await timer_events(ctx, step_execution_id))
+    return compute_timer_state(step_events)
+
+
+async def _substeps_of(ctx: AppContext, step: dict[str, Any]) -> list[dict[str, Any]]:
+    from app.services import substep_ops
+
+    return await substep_ops.load_substeps(ctx, step["id"])
 
 
 async def is_timer_running(ctx: AppContext, step_execution_id: str) -> bool:
@@ -226,8 +235,14 @@ async def _clear_other_ready_currents(
         other_exec = await get_step_execution(ctx, execution["id"], other["id"])
         if not other_exec or other_exec.get("status") != "current":
             continue
-        state = await timer_state(ctx, other_exec["id"])
+        from app.services import substep_ops
+
+        state = await substep_ops.step_activity(ctx, other_exec["id"])
         if state["running"] or state["paused"]:
+            continue
+        # Uno step con substep già fatti resta aperto (lavoro in parallelo).
+        events = await timer_events(ctx, other_exec["id"])
+        if any((e.get("payload") or {}).get("substep_id") for e in events):
             continue
         await ctx.db.update(
             "step_executions", {"status": "pending"}, filters=[("id", "eq." + other_exec["id"])]
@@ -242,6 +257,8 @@ async def start_step_timer(
     step_id: str | None = None,
     step_position: int | None = None,
     step_title: str | None = None,
+    substep_id: str | None = None,
+    substep_position: int | None = None,
     source: str = "agent",
 ) -> dict[str, Any]:
     execution = await load_execution(ctx, execution_id)
@@ -254,6 +271,14 @@ async def start_step_timer(
         step_position=step_position,
         step_title=step_title,
     )
+    substeps = await _substeps_of(ctx, step)
+    if substeps:
+        from app.services import substep_ops
+
+        return await substep_ops.start(
+            ctx, execution=execution, steps=steps, step=step, substeps=substeps,
+            substep_id=substep_id, substep_position=substep_position, source=source,
+        )
     step_exec = await ensure_step_execution(ctx, execution["id"], step)
     if step_exec.get("status") in ("completed", "skipped"):
         raise OperationError(f'Lo step "{step["title"]}" è già {step_exec["status"]}.')
@@ -348,6 +373,8 @@ async def pause_step_timer(
     step_id: str | None = None,
     step_position: int | None = None,
     step_title: str | None = None,
+    substep_id: str | None = None,
+    substep_position: int | None = None,
     source: str = "agent",
 ) -> dict[str, Any]:
     execution = await load_execution(ctx, execution_id)
@@ -360,6 +387,14 @@ async def pause_step_timer(
         step_position=step_position,
         step_title=step_title,
     )
+    substeps = await _substeps_of(ctx, step)
+    if substeps:
+        from app.services import substep_ops
+
+        return await substep_ops.pause(
+            ctx, execution=execution, steps=steps, step=step, substeps=substeps,
+            substep_id=substep_id, substep_position=substep_position, source=source,
+        )
     step_exec = await get_step_execution(ctx, execution["id"], step["id"])
     if not step_exec:
         raise OperationError(f'Lo step "{step["title"]}" non è ancora stato avviato.')
@@ -424,6 +459,8 @@ async def resume_step_timer(
     step_id: str | None = None,
     step_position: int | None = None,
     step_title: str | None = None,
+    substep_id: str | None = None,
+    substep_position: int | None = None,
     source: str = "agent",
 ) -> dict[str, Any]:
     execution = await load_execution(ctx, execution_id)
@@ -436,6 +473,14 @@ async def resume_step_timer(
         step_position=step_position,
         step_title=step_title,
     )
+    substeps = await _substeps_of(ctx, step)
+    if substeps:
+        from app.services import substep_ops
+
+        return await substep_ops.resume(
+            ctx, execution=execution, steps=steps, step=step, substeps=substeps,
+            substep_id=substep_id, substep_position=substep_position, source=source,
+        )
     step_exec = await ensure_step_execution(ctx, execution["id"], step)
     if step_exec.get("status") in ("completed", "skipped"):
         raise OperationError(f'Lo step "{step["title"]}" è già {step_exec["status"]}.')
@@ -506,6 +551,8 @@ async def reset_step_timer(
     step_id: str | None = None,
     step_position: int | None = None,
     step_title: str | None = None,
+    substep_id: str | None = None,
+    substep_position: int | None = None,
     source: str = "agent",
 ) -> dict[str, Any]:
     execution = await load_execution(ctx, execution_id)
@@ -518,6 +565,14 @@ async def reset_step_timer(
         step_position=step_position,
         step_title=step_title,
     )
+    substeps = await _substeps_of(ctx, step)
+    if substeps:
+        from app.services import substep_ops
+
+        return await substep_ops.reset(
+            ctx, execution=execution, steps=steps, step=step, substeps=substeps,
+            substep_id=substep_id, substep_position=substep_position, source=source,
+        )
     step_exec = await ensure_step_execution(ctx, execution["id"], step)
     if step_exec.get("status") in ("completed", "skipped"):
         raise OperationError(f'Lo step "{step["title"]}" è già {step_exec["status"]}.')
@@ -612,6 +667,8 @@ async def adjust_step_timer(
     delta_seconds: int | None = None,
     set_elapsed_seconds: int | None = None,
     reason: str | None = None,
+    substep_id: str | None = None,
+    substep_position: int | None = None,
     source: str = "agent",
 ) -> dict[str, Any]:
     execution = await load_execution(ctx, execution_id)
@@ -624,6 +681,16 @@ async def adjust_step_timer(
         step_position=step_position,
         step_title=step_title,
     )
+    substeps = await _substeps_of(ctx, step)
+    if substeps:
+        from app.services import substep_ops
+
+        return await substep_ops.adjust(
+            ctx, execution=execution, steps=steps, step=step, substeps=substeps,
+            substep_id=substep_id, substep_position=substep_position,
+            delta_seconds=delta_seconds, set_elapsed_seconds=set_elapsed_seconds,
+            reason=reason, source=source,
+        )
     step_exec = await get_step_execution(ctx, execution["id"], step["id"])
     if not step_exec:
         raise OperationError(f'Avvia prima il timer dello step "{step["title"]}".')
@@ -732,7 +799,22 @@ async def _advance_execution(
         )
         return None
 
-    next_step = min(candidates, key=lambda item: int(item["position"]))
+    # Preferisci uno step le cui dipendenze (steps.depends_on) sono già chiuse:
+    # è quello che la ricetta permette davvero di iniziare adesso.
+    position_status = {
+        int(step["position"]): statuses.get(step["id"]) for step in steps
+    }
+
+    def deps_ready(step: dict[str, Any]) -> bool:
+        deps = step.get("depends_on")
+        if deps is None:
+            deps = [int(step["position"]) - 1] if int(step["position"]) > 1 else []
+        return all(
+            position_status.get(int(dep)) in ("completed", "skipped", None) for dep in deps
+        )
+
+    ready = [step for step in candidates if deps_ready(step)]
+    next_step = min(ready or candidates, key=lambda item: int(item["position"]))
     next_exec = await ensure_step_execution(ctx, execution["id"], next_step)
     if next_exec.get("status") != "current":
         await ctx.db.update(
@@ -753,6 +835,8 @@ async def stop_step_timer(
     step_position: int | None = None,
     step_title: str | None = None,
     notes: str | None = None,
+    substep_id: str | None = None,
+    substep_position: int | None = None,
     source: str = "agent",
 ) -> dict[str, Any]:
     execution = await load_execution(ctx, execution_id)
@@ -765,6 +849,15 @@ async def stop_step_timer(
         step_position=step_position,
         step_title=step_title,
     )
+    substeps = await _substeps_of(ctx, step)
+    if substeps:
+        from app.services import substep_ops
+
+        return await substep_ops.stop(
+            ctx, execution=execution, steps=steps, step=step, substeps=substeps,
+            substep_id=substep_id, substep_position=substep_position,
+            notes=notes, source=source,
+        )
     step_exec = await get_step_execution(ctx, execution["id"], step["id"])
     if not step_exec:
         raise OperationError(f'Lo step "{step["title"]}" non è ancora stato avviato.')
@@ -841,6 +934,14 @@ async def complete_step(
         step_position=step_position,
         step_title=step_title,
     )
+    substeps = await _substeps_of(ctx, step)
+    if substeps:
+        from app.services import substep_ops
+
+        return await substep_ops.complete_step(
+            ctx, execution=execution, steps=steps, step=step, substeps=substeps,
+            actual_duration_seconds=actual_duration_seconds, notes=notes, source=source,
+        )
     step_exec = await ensure_step_execution(ctx, execution["id"], step)
     if step_exec.get("status") in ("completed", "skipped"):
         raise OperationError(f'Lo step "{step["title"]}" è già {step_exec["status"]}.')
@@ -906,8 +1007,21 @@ async def skip_step(
     if step_exec.get("status") in ("completed", "skipped"):
         raise OperationError(f'Lo step "{step["title"]}" è già {step_exec["status"]}.')
     state = await timer_state(ctx, step_exec["id"])
+    substeps = await _substeps_of(ctx, step)
+    if substeps:
+        from app.services import substep_ops
+
+        measured = await substep_ops.close_active_for_skip(
+            ctx,
+            execution=execution,
+            step=step,
+            step_exec=step_exec,
+            substeps=substeps,
+            source=source,
+        )
+        state = {**state, "exists": measured > 0, "elapsed_seconds": measured}
     ended_at = iso()
-    if state["exists"]:
+    if state["exists"] and not substeps:
         await _insert_timer_event(
             ctx,
             execution_id=execution["id"],
@@ -1181,6 +1295,31 @@ async def set_step_target_time(
         step_position=step_position,
         step_title=step_title,
     )
+    substeps = await _substeps_of(ctx, step)
+    if substeps:
+        # Tempo step = somma substep: il nuovo target viene ripartito sui substep
+        # in proporzione ai loro tempi base (uomo e macchina inclusi).
+        from app.services.bundle import substep_times
+
+        bases = [substep_times(sub)["base"] for sub in substeps]
+        current_total = sum(base["total_seconds"] for base in bases) or len(substeps)
+        factor = int(target_time_seconds) / current_total
+        assigned = 0
+        for index, (sub, base) in enumerate(zip(substeps, bases)):
+            if index == len(substeps) - 1:
+                new_total = int(target_time_seconds) - assigned
+            else:
+                new_total = int(round((base["total_seconds"] or 1) * factor))
+                assigned += new_total
+            update: dict[str, Any] = {"ideal_time_seconds": max(0, new_total)}
+            if "human_time_seconds" in sub:
+                update["human_time_seconds"] = min(
+                    update["ideal_time_seconds"], int(round(base["human_seconds"] * factor))
+                )
+                update["machine_time_seconds"] = min(
+                    update["ideal_time_seconds"], int(round(base["machine_seconds"] * factor))
+                )
+            await ctx.db.update("substeps", update, filters=[("id", "eq." + str(sub["id"]))])
     await ctx.db.update(
         "steps",
         {"target_time_seconds": int(target_time_seconds)},
@@ -1199,7 +1338,12 @@ async def set_step_target_time(
         "ok": True,
         "message": (
             f'Target dello step {step["position"]} "{step["title"]}" aggiornato a '
-            f'{human_duration(target_time_seconds)}.'
+            f'{human_duration(target_time_seconds)}'
+            + (
+                f", ripartito in proporzione sui {len(substeps)} substep."
+                if substeps
+                else "."
+            )
         ),
         "step": {**step, "target_time_seconds": int(target_time_seconds)},
     }
@@ -1314,6 +1458,9 @@ async def save_recipe_version(
             f'{step["position"]}. {step["title"]} ({human_duration(timer)}): '
             f'{step.get("description_synthetic") or ""}'
         )
+        from app.services.bundle import substep_times
+
+        substeps = await _substeps_of(ctx, step)
         normalized_steps.append(
             {
                 "step_id": step["id"],
@@ -1321,6 +1468,16 @@ async def save_recipe_version(
                 "target_time_seconds": step.get("target_time_seconds"),
                 "actual_duration_seconds": actual,
                 "status": step_exec.get("status", "pending"),
+                "substeps": [
+                    {
+                        "substep_id": sub["id"],
+                        "position": sub["position"],
+                        "description": sub.get("description"),
+                        **{f"base_{k}": v for k, v in substep_times(sub)["base"].items()},
+                        "average": substep_times(sub)["average"],
+                    }
+                    for sub in substeps
+                ],
             }
         )
 
@@ -1380,6 +1537,19 @@ async def update_recipe_averages(
     execution_id: str | None = None,
     apply_to_targets: bool = False,
 ) -> dict[str, Any]:
+    """Medie dei tempi reali.
+
+    * Substep: la media (totale, uomo, macchina) si aggiorna da sola a ogni
+      substep fermato; qui viene riepilogata.
+    * Step con substep: media step = somma delle medie dei substep (o del tempo
+      base per i substep senza campioni).
+    * Step senza substep: media delle durate reali delle esecuzioni (come prima).
+    * apply_to_targets: le medie diventano i nuovi tempi base dei substep e il
+      target di ogni step torna a essere la somma dei suoi substep.
+    """
+
+    from app.services.bundle import substep_times
+
     if not recipe_id:
         execution = await load_execution(ctx, execution_id)
         recipe_id = execution["recipe_id"]
@@ -1387,6 +1557,19 @@ async def update_recipe_averages(
     execution_ids = [row["id"] for row in executions]
     if not execution_ids:
         raise OperationError("Nessuna esecuzione disponibile per calcolare le medie")
+
+    steps = await ctx.db.select("steps", filters=[("recipe_id", "eq." + recipe_id)], order="position.asc")
+    step_by_id = {step["id"]: step for step in steps}
+    all_substeps: list[dict[str, Any]] = []
+    if steps:
+        all_substeps = await ctx.db.select(
+            "substeps",
+            filters=[("step_id", "in.(" + ",".join(step["id"] for step in steps) + ")")],
+            order="position.asc",
+        )
+    substeps_by_step: dict[str, list[dict[str, Any]]] = {}
+    for sub in all_substeps:
+        substeps_by_step.setdefault(sub["step_id"], []).append(sub)
 
     step_execs = await ctx.db.select(
         "step_executions",
@@ -1397,33 +1580,89 @@ async def update_recipe_averages(
     for row in step_execs:
         if row.get("status") == "completed" and row.get("actual_duration_seconds") is not None:
             grouped.setdefault(row["step_id"], []).append(int(row["actual_duration_seconds"]))
-    if not grouped:
-        raise OperationError("Non ci sono ancora tempi reali sufficienti per calcolare le medie")
 
-    steps = await ctx.db.select("steps", filters=[("recipe_id", "eq." + recipe_id)], order="position.asc")
-    step_by_id = {step["id"]: step for step in steps}
+    rows_to_insert: list[dict[str, Any]] = []
+    substep_details: list[dict[str, Any]] = []
+    for step in steps:
+        subs = substeps_by_step.get(step["id"], [])
+        if subs:
+            times = [substep_times(sub) for sub in subs]
+            sampled = [t for t in times if t["average"]]
+            if not sampled:
+                continue
+            total = sum(t["estimate"]["total_seconds"] for t in times)
+            rows_to_insert.append(
+                {
+                    "recipe_id": recipe_id,
+                    "step_id": step["id"],
+                    "average_duration_seconds": total,
+                    "sample_count": min(t["average"]["samples"] for t in sampled),
+                }
+            )
+            for sub, t in zip(subs, times):
+                if t["average"]:
+                    substep_details.append(
+                        {
+                            "step_position": step["position"],
+                            "substep_position": sub["position"],
+                            "description": sub.get("description"),
+                            "average_total_seconds": t["average"]["total_seconds"],
+                            "average_human_seconds": t["average"]["human_seconds"],
+                            "average_machine_seconds": t["average"]["machine_seconds"],
+                            "samples": t["average"]["samples"],
+                        }
+                    )
+        elif step["id"] in grouped:
+            samples = grouped[step["id"]]
+            rows_to_insert.append(
+                {
+                    "recipe_id": recipe_id,
+                    "step_id": step["id"],
+                    "average_duration_seconds": round(sum(samples) / len(samples)),
+                    "sample_count": len(samples),
+                }
+            )
+    if not rows_to_insert:
+        raise OperationError(
+            "Non ci sono ancora tempi reali: avvia e ferma almeno un substep per creare le medie"
+        )
 
     await ctx.db.delete("recipe_step_averages", filters=[("recipe_id", "eq." + recipe_id)])
-    rows_to_insert = []
-    for step_id, samples in grouped.items():
-        average = round(sum(samples) / len(samples))
-        rows_to_insert.append(
-            {
-                "recipe_id": recipe_id,
-                "step_id": step_id,
-                "average_duration_seconds": average,
-                "sample_count": len(samples),
-            }
-        )
     inserted = await ctx.db.insert("recipe_step_averages", rows_to_insert)
 
     if apply_to_targets:
-        for row in rows_to_insert:
-            await ctx.db.update(
-                "steps",
-                {"target_time_seconds": row["average_duration_seconds"]},
-                filters=[("id", "eq." + row["step_id"])],
-            )
+        for step in steps:
+            subs = substeps_by_step.get(step["id"], [])
+            if subs:
+                new_total = 0
+                for sub in subs:
+                    average = substep_times(sub)["average"]
+                    if average:
+                        await ctx.db.update(
+                            "substeps",
+                            {
+                                "ideal_time_seconds": int(average["total_seconds"]),
+                                "human_time_seconds": int(average["human_seconds"]),
+                                "machine_time_seconds": int(average["machine_seconds"]),
+                            },
+                            filters=[("id", "eq." + str(sub["id"]))],
+                        )
+                        new_total += int(average["total_seconds"])
+                    else:
+                        new_total += int(sub.get("ideal_time_seconds") or 0)
+                await ctx.db.update(
+                    "steps",
+                    {"target_time_seconds": new_total},
+                    filters=[("id", "eq." + step["id"])],
+                )
+            else:
+                row = next((r for r in rows_to_insert if r["step_id"] == step["id"]), None)
+                if row:
+                    await ctx.db.update(
+                        "steps",
+                        {"target_time_seconds": row["average_duration_seconds"]},
+                        filters=[("id", "eq." + step["id"])],
+                    )
 
     details = []
     for row in rows_to_insert:
@@ -1444,10 +1683,15 @@ async def update_recipe_averages(
     return {
         "ok": True,
         "message": (
-            f"Medie aggiornate per {len(inserted)} step"
-            + (" e tempi target della ricetta allineati." if apply_to_targets else ".")
+            f"Medie aggiornate per {len(inserted)} step ({len(substep_details)} substep con tempi reali)"
+            + (
+                ": i tempi base dei substep ora sono le medie e il totale di ogni step è la loro somma."
+                if apply_to_targets
+                else "."
+            )
         ),
         "averages": details,
+        "substep_averages": substep_details,
     }
 
 
@@ -1583,6 +1827,45 @@ async def reset_demo_execution(
                     {"target_time_seconds": int(target)},
                     filters=[("id", "eq." + step_id)],
                 )
+        # Tempi standard dei substep (salvati dalla migration 002).
+        for item in normalized.get("substeps") or []:
+            substep_id = item.get("substep_id")
+            if not substep_id:
+                continue
+            restore = {
+                key: item.get(key)
+                for key in ("ideal_time_seconds", "human_time_seconds", "machine_time_seconds")
+                if item.get(key) is not None
+            }
+            if restore:
+                try:
+                    await ctx.db.update(
+                        "substeps", restore, filters=[("id", "eq." + str(substep_id))]
+                    )
+                except Exception as exc:  # pragma: no cover - migration non applicata
+                    logger.warning("Ripristino substep non riuscito: %s", exc)
+
+    # Medie dei substep azzerate e tempo step = somma dei substep.
+    for step in steps:
+        substeps = await _substeps_of(ctx, step)
+        if not substeps:
+            continue
+        if "sample_count" in substeps[0]:
+            await ctx.db.update(
+                "substeps",
+                {
+                    "avg_total_seconds": None,
+                    "avg_human_seconds": None,
+                    "avg_machine_seconds": None,
+                    "sample_count": 0,
+                },
+                filters=[("step_id", "eq." + step["id"])],
+            )
+        total = sum(int(sub.get("ideal_time_seconds") or 0) for sub in substeps)
+        if total > 0:
+            await ctx.db.update(
+                "steps", {"target_time_seconds": total}, filters=[("id", "eq." + step["id"])]
+            )
     await ctx.db.delete(
         "recipe_versions",
         filters=[("recipe_id", "eq." + execution["recipe_id"]), ("approval_status", "eq.proposed")],

@@ -57,11 +57,30 @@ def build_system_prompt(bundle: dict[str, Any]) -> str:
             timer = f', timer attivo a {human_duration(step["timer"]["elapsed_seconds"])}'
         elif step.get("timer", {}).get("paused"):
             timer = f', timer in pausa a {human_duration(step["timer"]["elapsed_seconds"])}'
+        deps = step.get("depends_on")
+        deps_text = (
+            f'; dopo step {", ".join(str(d) for d in deps)}' if deps else ""
+        )
         step_lines.append(
             f'{step["position"]}. {step["title"]} [{step["status"]}; '
-            f'target {human_duration(step.get("target_time_seconds"))}{actual}{timer}]'
+            f'totale {human_duration(step.get("estimated_time_seconds") or step.get("target_time_seconds"))} '
+            f'= somma substep{actual}{timer}{deps_text}]'
             f'{alias_text}'
         )
+        for sub in step.get("substeps") or []:
+            est = sub.get("estimate") or {}
+            extra = ""
+            if sub.get("status") in ("running", "paused"):
+                extra = f', {sub["status"]} a {human_duration(sub["timer"]["elapsed_seconds"])}'
+            elif sub.get("actual_duration_seconds") is not None:
+                extra = f', reale {human_duration(sub["actual_duration_seconds"])}'
+            source = "media" if est.get("source") == "media" else "base"
+            step_lines.append(
+                f'   {step["position"]}.{sub["position"]} {sub.get("description")} '
+                f'[{sub.get("status")}; {source}: tot {human_duration(est.get("total_seconds"))}, '
+                f'uomo {human_duration(est.get("human_seconds"))}, '
+                f'macchina {human_duration(est.get("machine_seconds"))}{extra}]'
+            )
 
     running_text = (
         "; ".join(
@@ -77,6 +96,10 @@ def build_system_prompt(bundle: dict[str, Any]) -> str:
         )
         or "nessun timer in pausa"
     )
+
+    plan = bundle.get("plan") or {}
+    plan_text = plan.get("summary") or "nessun piano disponibile"
+    current_text = f'{current["position"]}. {current["title"]}' if current else "n/d"
 
     return f"""Sei Hummy, il sous-chef AI di una cucina di produzione professionale.
 Rispondi SEMPRE in italiano, con tono professionale, diretto e breve (massimo 3 frasi quando possibile).
@@ -95,23 +118,30 @@ RICETTA
 - Resa dichiarata: {recipe.get("default_yield_g")} g, porzione {recipe.get("default_portion_g")} g
 - Macchinari: {execution.get("machinery_used")}
 - Avanzamento: {stats.get("completed_steps")}/{stats.get("total_steps")} step completati
-- Step corrente: {current["position"]}. {current["title"] if current else "n/d"}
+- Step corrente: {current_text}
 - Timer attivi: {running_text}
 - Timer in pausa: {paused_text}
 
-STEP DELLA RICETTA (stato attuale)
+STEP E SUBSTEP DELLA RICETTA (stato attuale; tempo step = somma dei substep)
 {chr(10).join(step_lines)}
+
+PIANO OTTIMIZZATO (cuochi: {", ".join(plan.get("operators") or [])})
+{plan_text}
 
 TOOL DISPONIBILI
 - search_recipe_knowledge: usa SEMPRE questo tool per domande su procedure, tempi teorici, ingredienti,
   macchinari e note operative. Cita solo ciò che il tool restituisce.
 - get_recipe_info: dati strutturati precisi (quantità, yield, batch, ingredienti, target).
 - get_execution_state: stato live di timer, step corrente e prossimo step.
-- start_step_timer / stop_step_timer: avvia o ferma un timer. Se l'utente non specifica lo step,
-  usa lo step corrente. Se il nome è ambiguo, chiedi chiarimento invece di indovinare.
-- pause_step_timer / resume_step_timer: mette in pausa o riprende il timer corrente. NON completa lo step.
-- reset_step_timer: azzera il timer corrente e lascia lo step in corso (non lo completa).
-- adjust_step_timer: corregge il timer in tempo reale (aggiungi/togli secondi o imposta un tempo esatto).
+- get_optimized_plan: piano ottimizzato dei lavori rimanenti (dipendenze della ricetta, cuochi, macchinari).
+  Usalo per "cosa faccio ora", "cosa posso fare mentre cuoce", "quando finiamo", "come recupero tempo".
+- start_step_timer / stop_step_timer: i timer sono PER SUBSTEP. start avvia il prossimo substep dello step
+  (o quello indicato con substep_position); stop ferma il substep attivo, salva il tempo reale e aggiorna
+  la media; fermando l'ultimo substep lo step si completa. Se lo step non è specificato usa lo step corrente.
+  Se il nome è ambiguo, chiedi chiarimento invece di indovinare.
+- pause_step_timer / resume_step_timer: pausa o ripresa del substep attivo. NON completa nulla.
+- reset_step_timer: azzera il substep attivo senza completarlo.
+- adjust_step_timer: corregge il substep attivo (aggiungi/togli secondi o imposta un tempo esatto).
 - complete_step: segna uno step come completato, con durata reale e note.
 - skip_step: salta uno step senza completarlo e passa avanti.
 - revert_to_previous_step: torna allo step precedente e riapre quello corrente.
@@ -144,6 +174,12 @@ REGOLE
     esegui il tool.
 11. Quando l'operatore corregge un tempo ("aggiungi 3 minuti", "togli un minuto", "imposta a 12 minuti"),
     usa adjust_step_timer con delta_seconds o set_elapsed_seconds, non fermare il timer.
+12. Sei un vero sous-chef: dopo ogni avvio o stop proponi il prossimo lavoro secondo il PIANO OTTIMIZZATO.
+    Quando un substep a macchina lavora da solo (tempo uomo 0, es. cottura in pressione), suggerisci cosa fare
+    nel frattempo per recuperare tempo, rispettando sempre l'ordine e le dipendenze della ricetta originale.
+13. I substep di uno step vanno in ordine; step diversi possono andare in parallelo solo se le loro dipendenze
+    sono completate e i macchinari sono liberi. Non proporre mai di saltare un passaggio della ricetta.
+14. "Substep 2", "il secondo", "la cottura" dentro lo step corrente → usa substep_position.
 """
 
 

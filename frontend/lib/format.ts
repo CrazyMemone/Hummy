@@ -83,6 +83,14 @@ export function formatRelativeTime(value: string | null | undefined): string {
   return `${Math.floor(diff / 3600)}h fa`;
 }
 
+export const SUBSTEP_STATUS_LABEL: Record<string, string> = {
+  pending: "Da fare",
+  running: "In corso",
+  paused: "In pausa",
+  completed: "Fatto",
+  skipped: "Saltato",
+};
+
 export const STEP_STATUS_LABEL: Record<StepStatus, string> = {
   pending: "In attesa",
   current: "In corso",
@@ -120,8 +128,9 @@ export const TOOL_LABELS: Record<string, string> = {
   search_recipe_knowledge: "RAG ricetta",
   get_recipe_info: "Dati ricetta",
   get_execution_state: "Stato esecuzione",
-  start_step_timer: "Avvio timer",
-  stop_step_timer: "Stop timer",
+  get_optimized_plan: "Piano sous-chef",
+  start_step_timer: "Avvio substep",
+  stop_step_timer: "Stop substep",
   complete_step: "Step completato",
   set_current_step: "Cambio step",
   save_recipe_version: "Nuova versione",

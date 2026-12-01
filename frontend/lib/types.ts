@@ -48,6 +48,14 @@ export interface Execution {
   shipped_at: string | null;
 }
 
+export interface SubstepTimes {
+  total_seconds: number;
+  human_seconds: number;
+  machine_seconds: number;
+}
+
+export type SubstepStatus = "pending" | "running" | "paused" | "completed" | "skipped";
+
 export interface Substep {
   id: string;
   position: number;
@@ -56,6 +64,16 @@ export interface Substep {
   weight_g: number | string | null;
   resource_mode: string | null;
   machinery: string | null;
+  /** Tempi base (standard della ricetta). */
+  base: SubstepTimes;
+  /** Medie dei tempi reali (null finché non c'è almeno un campione). */
+  average: (SubstepTimes & { samples: number }) | null;
+  /** Stima usata dal piano: media se disponibile, altrimenti base. */
+  estimate: SubstepTimes & { source: "media" | "base" };
+  status: SubstepStatus;
+  actual_duration_seconds: number | null;
+  ended_at: string | null;
+  timer: StepTimer;
 }
 
 export interface StepTimer {
@@ -68,6 +86,7 @@ export interface StepTimer {
   target_seconds: number | null;
   last_event_type: string | null;
   exists: boolean;
+  active_substep_id?: string | null;
 }
 
 export interface RecipeStep {
@@ -76,7 +95,15 @@ export interface RecipeStep {
   title: string;
   description_verbose: string | null;
   description_synthetic: string | null;
+  /** Somma dei tempi totali base dei substep. */
   target_time_seconds: number | null;
+  /** Somma delle stime dei substep (medie se disponibili). */
+  estimated_time_seconds: number | null;
+  human_time_seconds: number;
+  machine_time_seconds: number;
+  depends_on: number[] | null;
+  active_substep_id: string | null;
+  next_substep_id: string | null;
   timer_required: boolean;
   machinery: string | null;
   yield_g: number | string | null;
@@ -140,7 +167,56 @@ export interface ExecutionStats {
   current_position: number | null;
   estimated_total_seconds: number;
   estimated_remaining_seconds: number;
+  sequential_remaining_seconds?: number;
+  optimized_saving_seconds?: number;
   elapsed_seconds: number;
+}
+
+export interface PlanTask {
+  step_id: string;
+  step_position: number;
+  step_title: string;
+  substep_id: string | null;
+  substep_position: number | null;
+  description: string;
+  start_seconds: number;
+  end_seconds: number;
+  human_seconds: number;
+  machine_seconds: number;
+  total_seconds: number;
+  operator: string | null;
+  machinery: string[];
+  state: "planned" | "running" | "paused";
+  critical_path_seconds: number;
+}
+
+export interface PlanWaiting {
+  waiting_on: {
+    step_id: string;
+    substep_id: string | null;
+    label: string;
+    remaining_seconds: number;
+  };
+  do_meanwhile: Array<{
+    step_id: string;
+    substep_id: string | null;
+    label: string;
+    start_seconds: number;
+    operator: string | null;
+  }>;
+}
+
+export interface ExecutionPlan {
+  operators: string[];
+  makespan_seconds: number;
+  sequential_seconds: number;
+  saving_seconds: number;
+  tasks: PlanTask[];
+  now: PlanTask[];
+  while_waiting: PlanWaiting[];
+  step_windows: Record<string, { start_seconds: number; end_seconds: number }>;
+  summary: string;
+  algorithm: string;
 }
 
 export interface SyncRun {
@@ -166,6 +242,7 @@ export interface ExecutionBundle {
   messages: ChatMessage[];
   sync: SyncRun | null;
   stats: ExecutionStats;
+  plan?: ExecutionPlan;
   server_time: string;
 }
 
@@ -209,6 +286,7 @@ export interface TimerResponse {
   ok: boolean;
   message: string;
   bundle: ExecutionBundle;
+  step_completed?: boolean;
 }
 
 export interface ResetResponse {

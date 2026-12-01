@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { Activity, Clock3, Flag, Hourglass, Layers3, Undo2 } from "lucide-react";
 
+import { SousChefPlan } from "@/components/dashboard/SousChefPlan";
 import { TimelineStep } from "@/components/dashboard/TimelineStep";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -70,15 +71,15 @@ export function TimelinePanel() {
   const current = steps.find((step) => step.id === currentId);
 
   return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-panel/85 shadow-[0_30px_80px_-50px_rgba(0,0,0,1)]">
+    <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-panel">
       <div className="flex items-start gap-3 border-b border-line px-4 py-3">
         <div className="grid size-9 shrink-0 place-items-center rounded-xl border border-foreground/10 bg-foreground/[0.04] text-foreground/80">
           <Layers3 className="size-4.5" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[13px] font-semibold tracking-tight">Timeline di produzione</h2>
-            <Badge variant="outline" className="font-mono text-[9px]">
+            <h2 className="text-[15px] font-semibold tracking-tight">Timeline di produzione</h2>
+            <Badge variant="outline" className="font-mono text-[11.5px]">
               {version?.version_label || "v1.0"}
             </Badge>
             {execution.status === "completed" ? (
@@ -87,7 +88,7 @@ export function TimelinePanel() {
               <Badge variant="warning">step {current.position} di {total}</Badge>
             ) : null}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground/70">
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted-foreground/70">
             <span className="inline-flex items-center gap-1">
               <Activity className="size-2.5 text-primary/70" />
               {completed}/{total} completati
@@ -98,7 +99,7 @@ export function TimelinePanel() {
             </span>
             <span className="inline-flex items-center gap-1">
               <Hourglass className="size-2.5" />
-              target {formatCompactDuration(stats.estimated_total_seconds)}
+              target {formatCompactDuration(stats.estimated_total_seconds)} (Σ substep)
             </span>
           </div>
         </div>
@@ -120,9 +121,9 @@ export function TimelinePanel() {
           <div className="text-right">
             <div className="font-mono text-2xl font-semibold leading-none tracking-tight text-foreground">
               {stats.progress_pct}
-              <span className="text-sm text-muted-foreground/50">%</span>
+              <span className="text-sm text-muted-foreground">%</span>
             </div>
-            <div className="mt-0.5 text-[9px] uppercase tracking-[0.16em] text-muted-foreground/50">
+            <div className="mt-0.5 text-[11.5px] text-muted-foreground">
               avanzamento
             </div>
           </div>
@@ -133,34 +134,53 @@ export function TimelinePanel() {
         <Progress value={stats.progress_pct} className="h-1.5" />
         <div className="mt-2 grid grid-cols-3 gap-2">
           <div className="rounded-lg border border-line bg-foreground/[0.015] px-2.5 py-2">
-            <div className="flex items-center gap-1 text-[8px] uppercase tracking-[0.14em] text-muted-foreground/45">
+            <div className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
               <Clock3 className="size-2.5" />
               Trascorso
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-foreground/85">
+            <div className="mt-0.5 font-mono text-[13px] text-foreground/85">
               {formatClock(liveElapsed)}
             </div>
           </div>
           <div className="rounded-lg border border-line bg-foreground/[0.015] px-2.5 py-2">
-            <div className="flex items-center gap-1 text-[8px] uppercase tracking-[0.14em] text-muted-foreground/45">
+            <div className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
               <Flag className="size-2.5" />
               Fine stimata
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-foreground/85">
+            <div className="mt-0.5 font-mono text-[13px] text-foreground/85">
               {execution.status === "completed" ? "—" : formatTime(eta.toISOString())}
             </div>
           </div>
           <div className="rounded-lg border border-line bg-foreground/[0.015] px-2.5 py-2">
-            <div className="flex items-center gap-1 text-[8px] uppercase tracking-[0.14em] text-muted-foreground/45">
+            <div className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
               <Hourglass className="size-2.5" />
               Residuo
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-foreground/85">
+            <div className="mt-0.5 font-mono text-[13px] text-foreground/85">
               {formatCompactDuration(remaining)}
+              {stats.optimized_saving_seconds ? (
+                <span className="ml-1 text-[11.5px] text-success/80">
+                  (−{formatCompactDuration(stats.optimized_saving_seconds)})
+                </span>
+              ) : null}
             </div>
           </div>
         </div>
       </div>
+
+      {bundle.plan && execution.status !== "completed" ? (
+        <SousChefPlan
+          plan={bundle.plan}
+          steps={steps}
+          now={now}
+          serverTime={bundle.server_time}
+          busyStepId={actionBusy}
+          onStart={(stepId, substepId) => void startTimer(stepId, substepId)}
+          onPause={(stepId, substepId) => void pauseTimer(stepId, substepId)}
+          onResume={(stepId, substepId) => void resumeTimer(stepId, substepId)}
+          onStop={(stepId, substepId) => void stopTimer(stepId, substepId)}
+        />
+      ) : null}
 
       <div ref={listRef} className="scrollbar-thin flex-1 overflow-y-auto px-3 py-3 sm:px-4">
         {steps.map((step, index) => (
@@ -177,12 +197,13 @@ export function TimelinePanel() {
               now={now}
               serverTime={bundle.server_time}
               busy={actionBusy === step.id}
-              onStart={(stepId) => void startTimer(stepId)}
-              onStop={(stepId) => void stopTimer(stepId)}
-              onPause={(stepId) => void pauseTimer(stepId)}
-              onResume={(stepId) => void resumeTimer(stepId)}
-              onReset={(stepId) => void resetTimer(stepId)}
-              onAdjust={(stepId, delta) => void adjustTimer(stepId, delta)}
+              plannedStartSeconds={bundle.plan?.step_windows?.[step.id]?.start_seconds ?? null}
+              onStart={(stepId, substepId) => void startTimer(stepId, substepId)}
+              onStop={(stepId, substepId) => void stopTimer(stepId, substepId)}
+              onPause={(stepId, substepId) => void pauseTimer(stepId, substepId)}
+              onResume={(stepId, substepId) => void resumeTimer(stepId, substepId)}
+              onReset={(stepId, substepId) => void resetTimer(stepId, substepId)}
+              onAdjust={(stepId, delta, substepId) => void adjustTimer(stepId, delta, substepId)}
               onSkip={(stepId) => void skipStep(stepId)}
             />
           </div>
@@ -190,7 +211,7 @@ export function TimelinePanel() {
       </div>
 
       <div className="border-t border-line px-4 py-2">
-        <div className="flex items-center justify-between text-[9px] text-muted-foreground/45">
+        <div className="flex items-center justify-between text-[11.5px] text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <span className="size-1.5 rounded-full bg-primary/70" />
             Lo step corrente si espande automaticamente

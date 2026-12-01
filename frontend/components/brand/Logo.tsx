@@ -1,33 +1,51 @@
-import { ChefHat } from "lucide-react";
-
 import { cn } from "@/lib/utils";
 
-export function Logo({ compact = false, className }: { compact?: boolean; className?: string }) {
+export function Logo({
+  compact = false,
+  tone = "default",
+  className,
+}: {
+  compact?: boolean;
+  tone?: "default" | "onBrand";
+  className?: string;
+}) {
+  const onBrand = tone === "onBrand";
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
-      <div className="relative grid size-9 shrink-0 place-items-center rounded-[11px] bg-gradient-to-br from-primary to-[#d4932f] text-primary-foreground shadow-[0_10px_30px_-12px_rgba(242,184,75,0.8)]">
-        <ChefHat className="size-5" strokeWidth={2.1} />
-        <span className="absolute -top-1 left-1/2 flex -translate-x-1/2 gap-[3px]">
-          <span className="size-[3px] rounded-full bg-primary/60 animate-float" />
-          <span
-            className="size-[3px] rounded-full bg-primary/80 animate-float"
-            style={{ animationDelay: "-1.4s" }}
+      <span className="relative inline-flex h-12 items-center px-1">
+        {/* Cornice del logo, aperta ai lati dove passa la scritta */}
+        <svg
+          viewBox="0 0 40 52"
+          aria-hidden="true"
+          className="absolute left-1/2 top-1/2 h-12 -translate-x-1/2 -translate-y-1/2"
+        >
+          <path
+            d="M3 18V2.5h34V18M3 34v15.5h34V34"
+            fill="none"
+            stroke="var(--signal)"
+            strokeWidth="3"
           />
-          <span
-            className="size-[3px] rounded-full bg-primary/40 animate-float"
-            style={{ animationDelay: "-2.8s" }}
-          />
+        </svg>
+        <span
+          className={cn(
+            "relative text-[22px] font-bold leading-none tracking-[-0.01em]",
+            onBrand ? "text-brand-foreground" : "text-brand dark:text-foreground",
+          )}
+        >
+          Humamy
         </span>
-      </div>
+      </span>
       {!compact && (
-        <div className="leading-none">
-          <div className="font-display text-[22px] font-semibold tracking-[-0.02em] text-foreground">
-            Hummy
-          </div>
-          <div className="mt-1 text-[9px] font-medium uppercase tracking-[0.26em] text-muted-foreground">
-            Sous-chef AI
-          </div>
-        </div>
+        <span
+          className={cn(
+            "hidden border-l pl-2.5 text-[13px] font-medium leading-tight sm:block",
+            onBrand
+              ? "border-white/30 text-brand-foreground/85"
+              : "border-line text-muted-foreground",
+          )}
+        >
+          Sous-chef
+        </span>
       )}
     </div>
   );
