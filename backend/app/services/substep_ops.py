@@ -394,10 +394,7 @@ async def start(
         started_at=started_at,
         target_time_seconds=est["total_seconds"],
     )
-    hint, plan = await sous_chef_hint(ctx, execution["id"], focus_substep_id=str(target["id"]))
     message = f"Avviato il {_label(step, target, total)}: {_times_text(target)}."
-    if hint:
-        message += " " + hint
     return {
         "ok": True,
         "message": message,
@@ -407,7 +404,7 @@ async def start(
         "started_at": started_at,
         "target_time_seconds": est["total_seconds"],
         "elapsed_seconds": 0,
-        "plan_summary": (plan or {}).get("summary"),
+        "plan_summary": None,
     }
 
 
@@ -770,9 +767,6 @@ async def stop(
             await ops.add_step_note(
                 ctx, execution_id=execution["id"], step_id=step["id"], note=notes
             )
-        hint, _ = await sous_chef_hint(ctx, execution["id"])
-        if hint:
-            message += " " + hint
         return {
             "ok": True,
             "message": message,
@@ -855,13 +849,10 @@ async def _complete_step(
         next_label = f' Prossimo step: {next_step["position"]}. {next_step["title"]}.'
     else:
         next_label = " Esecuzione completata."
-    hint, _ = await sous_chef_hint(ctx, execution["id"]) if next_step else ("", None)
     message = (
         f'Step {step["position"]} "{step["title"]}" completato: totale '
         f"{short_duration(duration)} ({detail}).{next_label}"
     )
-    if hint:
-        message += " " + hint
     return {
         "ok": True,
         "message": message,

@@ -27,7 +27,6 @@ export function TimelinePanel() {
   const resumeTimer = useHummyStore((state) => state.resumeTimer);
   const resetTimer = useHummyStore((state) => state.resetTimer);
   const adjustTimer = useHummyStore((state) => state.adjustTimer);
-  const skipStep = useHummyStore((state) => state.skipStep);
   const revertStep = useHummyStore((state) => state.revertStep);
   const now = useServerNow();
   const stepRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -199,12 +198,8 @@ export function TimelinePanel() {
               busy={actionBusy === step.id}
               plannedStartSeconds={bundle.plan?.step_windows?.[step.id]?.start_seconds ?? null}
               onStart={(stepId, substepId) => void startTimer(stepId, substepId)}
-              onStop={(stepId, substepId) => void stopTimer(stepId, substepId)}
-              onPause={(stepId, substepId) => void pauseTimer(stepId, substepId)}
-              onResume={(stepId, substepId) => void resumeTimer(stepId, substepId)}
               onReset={(stepId, substepId) => void resetTimer(stepId, substepId)}
               onAdjust={(stepId, delta, substepId) => void adjustTimer(stepId, delta, substepId)}
-              onSkip={(stepId) => void skipStep(stepId)}
             />
           </div>
         ))}

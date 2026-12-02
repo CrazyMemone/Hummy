@@ -11,7 +11,9 @@ without adding columns to the existing Supabase schema.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from collections import defaultdict
 from datetime import timedelta
 from typing import Any
 
@@ -19,7 +21,7 @@ from app.agent.prompts import aliases_for
 from app.errors import NotFoundError, OperationError
 from app.runtime import AppContext
 from app.services.bundle import build_execution_bundle
-from app.services.timer_state import compute_timer_state, split_events
+from app.services.timer_state import compute_timer_state, split_events, substep_outcome
 from app.utils import human_duration, iso, utcnow
 
 logger = logging.getLogger(__name__)
@@ -186,12 +188,20 @@ async def _insert_timer_event(
 
 
 async def set_agent_state(
-    ctx: AppContext, execution_id: str, state: str, *, detail: str | None = None
+    ctx: AppContext,
+    execution_id: str,
+    state: str,
+    *,
+    detail: str | None = None,
+    persist: bool = True,
 ) -> None:
-    try:
-        await ctx.db.update("executions", {"agent_state": state}, filters=[("id", "eq." + execution_id)])
-    except Exception as exc:  # pragma: no cover - realtime should never break a command
-        logger.warning("Could not persist agent state: %s", exc)
+    if persist:
+        try:
+            await ctx.db.update(
+                "executions", {"agent_state": state}, filters=[("id", "eq." + execution_id)]
+            )
+        except Exception as exc:  # pragma: no cover - realtime should never break a command
+            logger.warning("Could not persist agent state: %s", exc)
     await ctx.hub.broadcast(
         execution_id,
         {"type": "agent_status", "status": state, "detail": detail, "at": iso()},
@@ -222,6 +232,19 @@ async def _update_execution_current(
     )
 
 
+def _events_have_active_work(events: list[dict[str, Any]]) -> bool:
+    step_events, by_substep = split_events(events)
+    for group in [step_events, *by_substep.values()]:
+        if not group:
+            continue
+        if group is not step_events and substep_outcome(group)["done"]:
+            continue
+        state = compute_timer_state(group)
+        if state["running"] or state["paused"]:
+            return True
+    return False
+
+
 async def _clear_other_ready_currents(
     ctx: AppContext,
     execution: dict[str, Any],
@@ -229,20 +252,35 @@ async def _clear_other_ready_currents(
     *,
     keep_step_id: str,
 ) -> None:
+    step_execs, events = await asyncio.gather(
+        ctx.db.select(
+            "step_executions",
+            filters=[("execution_id", "eq." + execution["id"])],
+            order="created_at.asc",
+        ),
+        ctx.db.select(
+            "timer_events",
+            filters=[("execution_id", "eq." + execution["id"])],
+            order="occurred_at.asc",
+        ),
+    )
+    exec_by_step = {row["step_id"]: row for row in step_execs}
+    events_by_exec: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for event in events:
+        if event.get("step_execution_id"):
+            events_by_exec[event["step_execution_id"]].append(event)
+
     for other in steps:
         if other["id"] == keep_step_id:
             continue
-        other_exec = await get_step_execution(ctx, execution["id"], other["id"])
+        other_exec = exec_by_step.get(other["id"])
         if not other_exec or other_exec.get("status") != "current":
             continue
-        from app.services import substep_ops
-
-        state = await substep_ops.step_activity(ctx, other_exec["id"])
-        if state["running"] or state["paused"]:
+        other_events = events_by_exec.get(other_exec["id"], [])
+        if _events_have_active_work(other_events):
             continue
         # Uno step con substep già fatti resta aperto (lavoro in parallelo).
-        events = await timer_events(ctx, other_exec["id"])
-        if any((e.get("payload") or {}).get("substep_id") for e in events):
+        if any((event.get("payload") or {}).get("substep_id") for event in other_events):
             continue
         await ctx.db.update(
             "step_executions", {"status": "pending"}, filters=[("id", "eq." + other_exec["id"])]
@@ -769,10 +807,16 @@ async def _advance_execution(
     steps: list[dict[str, Any]],
     from_position: int,
 ) -> dict[str, Any] | None:
-    statuses: dict[str, str] = {}
-    for step in steps:
-        step_exec = await get_step_execution(ctx, execution["id"], step["id"])
-        statuses[step["id"]] = (step_exec or {}).get("status") or "pending"
+    step_execs = await ctx.db.select(
+        "step_executions",
+        filters=[("execution_id", "eq." + execution["id"])],
+        order="created_at.asc",
+    )
+    exec_by_step = {row["step_id"]: row for row in step_execs}
+    statuses: dict[str, str] = {
+        step["id"]: (exec_by_step.get(step["id"]) or {}).get("status") or "pending"
+        for step in steps
+    }
 
     candidates = [
         step
@@ -815,7 +859,9 @@ async def _advance_execution(
 
     ready = [step for step in candidates if deps_ready(step)]
     next_step = min(ready or candidates, key=lambda item: int(item["position"]))
-    next_exec = await ensure_step_execution(ctx, execution["id"], next_step)
+    next_exec = exec_by_step.get(next_step["id"]) or await ensure_step_execution(
+        ctx, execution["id"], next_step
+    )
     if next_exec.get("status") != "current":
         await ctx.db.update(
             "step_executions",

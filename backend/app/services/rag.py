@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import math
 import re
+import time
 from typing import Any
 
 from app.errors import HummyError
@@ -15,6 +16,9 @@ logger = logging.getLogger(__name__)
 
 _rpc_available: bool | None = None
 _TOKEN_RE = re.compile(r"[a-zA-ZÀ-ÿ0-9]{2,}")
+_CACHE_TTL_SECONDS = 120
+_result_cache: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
+_embedding_cache: dict[str, tuple[float, list[float]]] = {}
 
 
 def _cosine(left: list[float], right: list[float]) -> float:
@@ -62,18 +66,33 @@ class RAGService:
         limit: int = 5,
     ) -> dict[str, Any]:
         global _rpc_available
+        cache_key = (query.strip().lower(), recipe_id, step_id, mode, limit)
+        cached = _result_cache.get(cache_key)
+        if cached and time.time() - cached[0] < _CACHE_TTL_SECONDS:
+            return {**cached[1], "cached": True}
+
         rows: list[dict[str, Any]] = []
         engine = "lexical"
         query_embedding: list[float] | None = None
 
-        try:
-            vectors = await self.embeddings.embed([query])
-            query_embedding = vectors[0] if vectors else None
-        except Exception as exc:
-            logger.warning("Embedding query failed, using lexical RAG: %s", exc)
+        embed_key = query.strip().lower()
+        cached_embedding = _embedding_cache.get(embed_key)
+        if cached_embedding and time.time() - cached_embedding[0] < _CACHE_TTL_SECONDS:
+            query_embedding = cached_embedding[1]
+        else:
+            try:
+                vectors = await self.embeddings.embed([query])
+                query_embedding = vectors[0] if vectors else None
+                if query_embedding:
+                    _embedding_cache[embed_key] = (time.time(), query_embedding)
+                    if len(_embedding_cache) > 64:
+                        oldest = min(_embedding_cache, key=lambda key: _embedding_cache[key][0])
+                        _embedding_cache.pop(oldest, None)
+            except Exception as exc:
+                logger.warning("Embedding query failed, using lexical RAG: %s", exc)
 
         if query_embedding:
-            if _rpc_available is not False:
+            if _rpc_available is not False and self.ctx.settings.rag_use_pgvector_rpc:
                 try:
                     result = await self.ctx.db.rpc(
                         "match_embeddings",
@@ -91,7 +110,7 @@ class RAGService:
                     _rpc_available = False
                     logger.info("pgvector RPC unavailable, using Python cosine: %s", exc)
 
-            if _rpc_available is False:
+            if _rpc_available is False or not self.ctx.settings.rag_use_pgvector_rpc:
                 filters = [("recipe_id", "eq." + recipe_id)] if recipe_id else None
                 candidates = await self.ctx.db.select(
                     "embeddings",
@@ -142,7 +161,12 @@ class RAGService:
             }
             for row in filtered[:limit]
         ]
-        return {"ok": True, "engine": engine, "query": query, "results": results}
+        response = {"ok": True, "engine": engine, "query": query, "results": results}
+        _result_cache[cache_key] = (time.time(), response)
+        if len(_result_cache) > 64:
+            oldest = min(_result_cache, key=lambda key: _result_cache[key][0])
+            _result_cache.pop(oldest, None)
+        return response
 
     @staticmethod
     def format_context(results: list[dict[str, Any]]) -> str:

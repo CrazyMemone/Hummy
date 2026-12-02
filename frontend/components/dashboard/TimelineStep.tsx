@@ -12,12 +12,10 @@ import {
   Cpu,
   Loader2,
   Minus,
-  Pause,
   Play,
   Plus,
   RotateCcw,
   SkipForward,
-  Square,
   Timer,
   UserRound,
   UsersRound,
@@ -75,12 +73,8 @@ interface Props {
   /** Inizio previsto dal piano ottimizzato (secondi da adesso). */
   plannedStartSeconds?: number | null;
   onStart: (stepId: string, substepId?: string | null) => void;
-  onStop: (stepId: string, substepId?: string | null) => void;
-  onPause: (stepId: string, substepId?: string | null) => void;
-  onResume: (stepId: string, substepId?: string | null) => void;
   onReset: (stepId: string, substepId?: string | null) => void;
   onAdjust: (stepId: string, deltaSeconds: number, substepId?: string | null) => void;
-  onSkip: (stepId: string) => void;
 }
 
 function liveSeconds(base: number, running: boolean, now: number, serverTime: string) {
@@ -119,28 +113,14 @@ function TimeChip({
 
 function SubstepRow({
   substep,
-  total,
   isNext,
-  canStartNext,
   now,
   serverTime,
-  busy,
-  onStart,
-  onStop,
-  onPause,
-  onResume,
 }: {
   substep: Substep;
-  total: number;
   isNext: boolean;
-  canStartNext: boolean;
   now: number;
   serverTime: string;
-  busy: boolean;
-  onStart: () => void;
-  onStop: () => void;
-  onPause: () => void;
-  onResume: () => void;
 }) {
   const ResourceIcon =
     RESOURCE_ICON[(substep.resource_mode as keyof typeof RESOURCE_ICON) || "human"] || UserRound;
@@ -161,7 +141,7 @@ function SubstepRow({
           ? "border-signal bg-signal/[0.14] shadow-[inset_5px_0_0_0_var(--color-signal)]"
           : paused
             ? "border-signal/60 bg-signal/[0.07] shadow-[inset_5px_0_0_0_var(--color-signal)]"
-            : isNext && canStartNext
+            : isNext
               ? "border-primary/20 bg-foreground/[0.02]"
               : "border-line bg-foreground/[0.015]",
       )}
@@ -222,70 +202,6 @@ function SubstepRow({
           </span>
         ) : null}
 
-        {running ? (
-          <>
-            <Button
-              size="iconSm"
-              variant="outline"
-              onClick={onPause}
-              disabled={busy}
-              aria-label="Pausa substep"
-              className="size-6"
-            >
-              <Pause className="size-3" />
-            </Button>
-            <Button
-              size="iconSm"
-              variant="destructive"
-              onClick={onStop}
-              disabled={busy}
-              aria-label="Substep fatto"
-              className="size-6"
-            >
-              <Square className="size-3" />
-            </Button>
-          </>
-        ) : paused ? (
-          <>
-            <Button
-              size="iconSm"
-              variant="outline"
-              onClick={onResume}
-              disabled={busy}
-              aria-label="Riprendi substep"
-              className="size-6"
-            >
-              <Play className="size-3" />
-            </Button>
-            <Button
-              size="iconSm"
-              variant="destructive"
-              onClick={onStop}
-              disabled={busy}
-              aria-label="Substep fatto"
-              className="size-6"
-            >
-              <Square className="size-3" />
-            </Button>
-          </>
-        ) : isNext && canStartNext ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                size="iconSm"
-                onClick={onStart}
-                disabled={busy}
-                aria-label={`Avvia substep ${substep.position}`}
-                className="size-6"
-              >
-                {busy ? <Loader2 className="size-3 animate-spin" /> : <Play className="size-3" />}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              Avvia substep {substep.position}/{total}
-            </TooltipContent>
-          </Tooltip>
-        ) : null}
       </div>
 
       <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 pl-6">
@@ -332,12 +248,8 @@ export function TimelineStep({
   busy,
   plannedStartSeconds,
   onStart,
-  onStop,
-  onPause,
-  onResume,
   onReset,
   onAdjust,
-  onSkip,
 }: Props) {
   const [expanded, setExpanded] = useState(isPrimary);
   const isRunning = step.timer.running;
@@ -509,7 +421,27 @@ export function TimelineStep({
                     ) : null}
                   </div>
 
-                  {activeTimer ? (
+                  {activeTimer && isPrimary ? (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="flex items-center justify-between gap-3 text-[11.5px] text-muted-foreground">
+                        <span className="truncate">
+                          {isPaused ? "in pausa" : "step in corso"} ·{" "}
+                          <span className="font-mono text-foreground/80">
+                            {formatClock(stepElapsed)}
+                          </span>{" "}
+                          / {formatCompactDuration(estimated)}
+                        </span>
+                        <span className="shrink-0 font-mono">
+                          {hasSubsteps ? `${doneSubs}/${substeps.length} substep` : "step"}
+                        </span>
+                      </div>
+                      <Progress
+                        value={stepProgress}
+                        className="h-1"
+                        indicatorClassName="bg-primary/80"
+                      />
+                    </div>
+                  ) : activeTimer ? (
                     <div className="mt-1.5">
                       <div className="flex items-end justify-between gap-3">
                         <div className="min-w-0">
@@ -641,16 +573,9 @@ export function TimelineStep({
                       <SubstepRow
                         key={substep.id}
                         substep={substep}
-                        total={substeps.length}
                         isNext={substep.id === step.next_substep_id}
-                        canStartNext={canOperate && !activeId}
                         now={now}
                         serverTime={serverTime}
-                        busy={busy}
-                        onStart={() => onStart(step.id, substep.id)}
-                        onStop={() => onStop(step.id, substep.id)}
-                        onPause={() => onPause(step.id, substep.id)}
-                        onResume={() => onResume(step.id, substep.id)}
                       />
                     ))}
                   </div>
@@ -700,152 +625,78 @@ export function TimelineStep({
                 </p>
               ) : null}
 
-              <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                {canOperate && !activeTimer ? (
-                  <Button
-                    size="sm"
-                    onClick={() => onStart(step.id, nextSub?.id)}
-                    disabled={busy}
-                    className="h-7 gap-1.5 text-[13px]"
-                  >
-                    {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
-                    {nextSub
-                      ? `Avvia substep ${nextSub.position}/${substeps.length}`
-                      : hasSubsteps
-                        ? "Chiudi step"
-                        : "Avvia timer"}
-                  </Button>
-                ) : null}
-
-                {activeTimer ? (
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => onStop(step.id, activeId)}
-                    disabled={busy}
-                    className="h-7 gap-1.5 text-[13px]"
-                  >
-                    {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Square className="size-3.5" />}
-                    {activeSub
-                      ? activeSub.position === substeps.length
-                        ? "Fatto, chiudi lo step"
-                        : `Fatto: substep ${activeSub.position}`
-                      : "Ferma e completa"}
-                  </Button>
-                ) : null}
-
-                {isRunning ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="iconSm"
-                        variant="outline"
-                        onClick={() => onPause(step.id, activeId)}
-                        disabled={busy}
-                        aria-label="Metti in pausa"
-                      >
-                        <Pause className="size-3.5" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Metti in pausa senza completare</TooltipContent>
-                  </Tooltip>
-                ) : null}
-
-                {isPaused ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="iconSm"
-                        variant="outline"
-                        onClick={() => onResume(step.id, activeId)}
-                        disabled={busy}
-                        aria-label="Riprendi timer"
-                      >
-                        <Play className="size-3.5" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Riprendi il timer</TooltipContent>
-                  </Tooltip>
-                ) : null}
-
-                {activeTimer ? (
-                  <>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          size="iconSm"
-                          variant="outline"
-                          onClick={() => onReset(step.id, activeId)}
-                          disabled={busy}
-                          aria-label="Azzera timer"
-                        >
-                          <RotateCcw className="size-3.5" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Azzera il substep senza completarlo</TooltipContent>
-                    </Tooltip>
-
-                    <div className="flex items-center gap-1 rounded-lg border border-line bg-foreground/[0.02] p-1">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="iconSm"
-                            variant="ghost"
-                            onClick={() => onAdjust(step.id, -60, activeId)}
-                            disabled={busy}
-                            aria-label="Togli un minuto"
-                          >
-                            <Minus className="size-3" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Togli 1 minuto</TooltipContent>
-                      </Tooltip>
-                      <span className="px-0.5 text-[11.5px] text-muted-foreground">
-                        1 min
+              {(isPrimary && activeTimer) || (!isPrimary && canOperate && !activeTimer) ? (
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  {isPrimary && activeTimer ? (
+                    <>
+                      <span className="text-[11.5px] text-muted-foreground">
+                        Correggi timer
                       </span>
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
                             size="iconSm"
-                            variant="ghost"
-                            onClick={() => onAdjust(step.id, 60, activeId)}
+                            variant="outline"
+                            onClick={() => onReset(step.id, activeId)}
                             disabled={busy}
-                            aria-label="Aggiungi un minuto"
+                            aria-label="Azzera timer"
                           >
-                            <Plus className="size-3" />
+                            <RotateCcw className="size-3.5" />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent>Aggiungi 1 minuto</TooltipContent>
+                        <TooltipContent>Azzera il substep senza completarlo</TooltipContent>
                       </Tooltip>
-                    </div>
-                  </>
-                ) : null}
-
-                {canOperate ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => onSkip(step.id)}
-                        disabled={busy}
-                        className="h-7 gap-1 text-[13px] text-muted-foreground"
-                      >
-                        <SkipForward className="size-3.5" />
-                        Salta
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Salta lo step senza completarlo</TooltipContent>
-                  </Tooltip>
-                ) : null}
-
-                {isCompleted ? (
-                  <Badge variant="success" className="h-7 gap-1 px-2.5">
-                    <CheckCircle2 className="size-3" />
-                    Completato in {formatCompactDuration(actual ?? target)}
-                  </Badge>
-                ) : null}
-              </div>
+                      <div className="flex items-center gap-1 rounded-lg border border-line bg-foreground/[0.02] p-1">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="iconSm"
+                              variant="ghost"
+                              onClick={() => onAdjust(step.id, -60, activeId)}
+                              disabled={busy}
+                              aria-label="Togli un minuto"
+                            >
+                              <Minus className="size-3" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Togli 1 minuto</TooltipContent>
+                        </Tooltip>
+                        <span className="px-0.5 text-[11.5px] text-muted-foreground">
+                          1 min
+                        </span>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="iconSm"
+                              variant="ghost"
+                              onClick={() => onAdjust(step.id, 60, activeId)}
+                              disabled={busy}
+                              aria-label="Aggiungi un minuto"
+                            >
+                              <Plus className="size-3" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Aggiungi 1 minuto</TooltipContent>
+                        </Tooltip>
+                      </div>
+                    </>
+                  ) : (
+                    <Button
+                      size="sm"
+                      onClick={() => onStart(step.id, nextSub?.id)}
+                      disabled={busy}
+                      className="h-7 gap-1.5 text-[13px]"
+                    >
+                      {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+                      {nextSub
+                        ? `Avvia substep ${nextSub.position}/${substeps.length}`
+                        : hasSubsteps
+                          ? "Avvia step"
+                          : "Avvia timer"}
+                    </Button>
+                  )}
+                </div>
+              ) : null}
             </div>
           </Collapsible.Content>
         </Collapsible.Root>

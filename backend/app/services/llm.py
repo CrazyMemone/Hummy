@@ -66,6 +66,8 @@ class LLMClient:
             "temperature": self.settings.agent_temperature if temperature is None else temperature,
             "max_tokens": max_tokens,
         }
+        if self.settings.opencode_reasoning_effort:
+            payload["reasoning_effort"] = self.settings.opencode_reasoning_effort
         if tools:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"

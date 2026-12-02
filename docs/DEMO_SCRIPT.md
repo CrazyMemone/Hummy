@@ -29,6 +29,7 @@ bash scripts/stop.sh
 - [ ] Badge PTT `DEEPGRAM · IT` visibile (se appare `Web Speech`, controlla la chiave)
 - [ ] Tasto PTT `F8` testato in Chrome/Edge (oppure pedale configurato su `F8`/`F13` con modalità hold)
 - [ ] Microfono autorizzato e livello visibile nella barra PTT
+- [ ] Focus card in alto leggibile: è lì che stanno i controlli primari; la timeline sotto è visualizzazione
 - [ ] Stato pulito: pulsante ↺ nell'header oppure `python scripts/reset_demo.py`
 - [ ] Zoom browser al 100%, finestra 1600×1000 o fullscreen
 - [ ] Tema scuro o chiaro scelto in base al proiettore (toggle ☀/☾)
@@ -69,7 +70,7 @@ Poi premi di nuovo `F8` per terminare e inviare.
 **Cosa succede:**
 
 1. Lo stato passa a **In ascolto** → **Trascrizione** → **Sto pensando**.
-2. La trascrizione parziale arriva da Deepgram in tempo reale.
+2. La trascrizione parziale arriva da Deepgram in tempo reale. I primi campioni sono già bufferizzati durante l’handshake e l’ultima coda viene inviata prima del `finalize`, quindi non si perdono inizio/fine frase.
 3. Alla seconda pressione il comando viene inviato **automaticamente**.
 4. Compare il tool `RAG ricetta`.
 5. La risposta cita 18 minuti in pressione, step target 38 minuti, brasiera da 150 L.
@@ -89,14 +90,16 @@ Poi premi di nuovo `F8` per terminare e inviare.
 **Cosa succede:**
 
 1. Tool `Avvio timer`.
-2. Step 4 passa a **IN CORSO** con bordo ambra e glow.
-3. Il timer parte a `00:00:00` e scorre ogni secondo.
-4. La timeline mostra il countdown al target di 10 minuti.
+2. La **focus card** in alto passa a `In corso` con bordo ambra e glow.
+3. Il timer parte a `00:00:00` e scorre ogni secondo; il substep attivo è mostrato con timer e pulsanti pausa/Fatto.
+4. La timeline sotto mostra l'avanzamento complessivo dello step e dei substep, senza duplicare i controlli.
 5. La chat conferma l'azione.
 
 **Frase da dire:**
 
 > “Qui non c'è solo una risposta: c'è una scrittura sul database. `step_executions` e `timer_events` sono aggiornati, e il WebSocket ha spinto l'evento a tutti i client connessi. Se un supervisore apre la dashboard su un altro dispositivo, vede lo stesso timer.”
+
+> Nota performance: i comandi espliciti passano dal fast path deterministico e rispondono in ~2–3 secondi; le domande informative usano il modello con pre-retrieval e cache. Non serve aspettare 8 secondi.
 
 ---
 

@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     opencode_model: str = "deepseek-v4.1-flash"
     opencode_embedding_model: str = "text-embedding-3-small"
     opencode_session_prefix: str = "hummy-demo"
+    opencode_reasoning_effort: str = "low"
+    # Enable only after `match_embeddings` is applied in Supabase; otherwise
+    # the backend uses cosine over the same pgvector values in Python.
+    rag_use_pgvector_rpc: bool = False
 
     # Demo defaults
     default_recipe_id: str | None = None

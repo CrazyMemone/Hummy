@@ -208,20 +208,18 @@ export const useHummyStore = create<HummyState>((set, get) => ({
 
     try {
       const response = await api.command(executionId, text, source);
-      const bundle = response.bundle ?? get().bundle;
+      const currentBundle = get().bundle;
+      const bundle = response.bundle ?? currentBundle;
       if (!bundle) throw new Error("Bundle mancante nella risposta");
 
-      let incoming = bundle.messages;
+      const incoming = [...(bundle.messages ?? [])];
+      if (response.user_message) incoming.push(response.user_message);
       if (response.message) {
-        incoming = incoming.map((message) =>
-          message.id === response.message?.id
-            ? {
-                ...message,
-                tool_trace: response.tool_trace as ToolTrace[],
-                meta: response.meta as CommandMeta,
-              }
-            : message,
-        );
+        incoming.push({
+          ...response.message,
+          tool_trace: response.tool_trace as ToolTrace[],
+          meta: response.meta as CommandMeta,
+        });
       }
 
       set((state) => {
@@ -232,7 +230,9 @@ export const useHummyStore = create<HummyState>((set, get) => ({
           sending: false,
           agentState: "idle",
           agentDetail: null,
-          clockOffset: computeClockOffset(bundle),
+          clockOffset: response.bundle
+            ? computeClockOffset(response.bundle)
+            : state.clockOffset,
           toolActivity: null,
         };
       });

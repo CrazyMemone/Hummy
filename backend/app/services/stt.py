@@ -45,6 +45,7 @@ def deepgram_stream_url(settings: Settings) -> str:
         "channels": "1",
         "punctuate": "true",
         "endpointing": str(settings.deepgram_endpointing_ms),
+        "utterance_end_ms": "1200",
         "vad_events": "true",
     }
     return f"{settings.deepgram_stream_url}?{urlencode(params)}"

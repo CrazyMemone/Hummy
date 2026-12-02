@@ -170,12 +170,13 @@ function FocusRow({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 px-4",
+        "px-4",
         isMain
           ? "humamy-frame bg-card py-3"
           : "rounded-md border-2 border-dashed border-success/45 bg-card/70 py-2",
       )}
     >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span
@@ -226,13 +227,19 @@ function FocusRow({
         </div>
       </div>
 
-      <div className={cn("shrink-0 text-right", isMain ? "w-[132px]" : "w-[96px]")}>
+      <div className="flex items-center justify-between gap-3 sm:justify-end">
+      <div
+        className={cn(
+          "shrink-0 whitespace-nowrap text-right",
+          isMain ? "min-w-[112px] sm:min-w-[148px]" : "min-w-[90px]",
+        )}
+      >
         {running || paused ? (
           <>
             <div
               className={cn(
                 "font-mono font-bold leading-none tabular",
-                isMain ? "text-[32px]" : "text-[22px]",
+                isMain ? "text-[26px] sm:text-[32px]" : "text-[20px]",
                 over ? "text-destructive" : "text-foreground",
               )}
             >
@@ -240,7 +247,7 @@ function FocusRow({
             </div>
             <div
               className={cn(
-                "mt-1 text-[13px] font-semibold",
+                "mt-1 truncate text-[13px] font-semibold",
                 over ? "text-destructive" : "text-muted-foreground",
               )}
             >
@@ -251,7 +258,7 @@ function FocusRow({
           </>
         ) : (
           <>
-            <div className={cn("font-mono font-bold leading-none tabular", isMain ? "text-[24px]" : "text-[18px]")}>
+            <div className={cn("font-mono font-bold leading-none tabular", isMain ? "text-[22px] sm:text-[24px]" : "text-[18px]")}>
               {formatCompactDuration(estimate)}
             </div>
             <div className="mt-1 text-[13px] text-muted-foreground">durata stimata</div>
@@ -315,6 +322,8 @@ function FocusRow({
             Avvia
           </Button>
         )}
+      </div>
+      </div>
       </div>
     </div>
   );

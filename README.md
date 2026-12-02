@@ -24,6 +24,20 @@ L'interfaccia è divisa come richiesto dal tech stack: a sinistra la chat con l'
 
 ---
 
+## Performance e reattività
+
+- **Fast path deterministico** per comandi espliciti (“avvia”, “ferma”, “pausa”, “aggiungi 2 minuti”, “salta”, “sincronizza”): esegue il tool e risponde con la conferma già pronta, senza una seconda chiamata LLM. Il modello resta nel loop per domande, ambiguità e conferme.
+- **Info mode**: per domande pure, il backend fa un pre-retrieval, riduce il set di tool e chiede una risposta in una sola chiamata.
+- **Cache RAG** (120 s) su query/embedding: le domande ripetute durante il pitch non ripagano embedding e ricerca.
+- **Bundle parallelo**: ricetta, step, substep, timer, messaggi e piano vengono caricati con query concorrenti; le risposte read-only non ricostruiscono il bundle.
+- **Focus-first UI**: i controlli primari del lavoro corrente stanno nella card in alto; la timeline sotto è visualizzazione. Rimossi i pulsanti duplicati su substep e card step.
+- **Timer layout a griglia**: il cronometro non può più sovrapporsi ai pulsanti pausa/avvia, anche a larghezze ridotte.
+- **STT più affidabile**: buffer dei primi campioni durante l’handshake Deepgram, chunk audio ~60 ms, flush della coda prima del `finalize` e `utterance_end_ms` per chiudere le frasi senza tagliare le ultime sillabe.
+
+Latenze tipiche osservate in demo: **~2–3 s** per un comando operativo esplicito, **~4–6 s** per una domanda informativa (più rapida dalla seconda volta grazie alla cache).
+
+---
+
 ## Stack
 
 | Layer | Tecnologia |
@@ -139,6 +153,9 @@ OPENCODE_API_KEY=...
 OPENCODE_BASE_URL=https://opencode.ai/inference/go
 OPENCODE_MODEL=deepseek-v4.1-flash
 OPENCODE_EMBEDDING_MODEL=text-embedding-3-small
+OPENCODE_REASONING_EFFORT=low
+# true solo dopo aver applicato la migration con match_embeddings
+RAG_USE_PGVECTOR_RPC=false
 DEFAULT_RECIPE_ID=
 DEFAULT_EXECUTION_ID=
 DEMO_LOTTO=LOT-R04-2026-01
@@ -442,14 +459,14 @@ La modalità predefinita è **toggle**: la trascrizione continua finché non pre
 
 Con `DEEPGRAM_API_KEY` configurata e `STT_PROVIDER=auto`, il voice input usa Deepgram:
 
-1. Il browser apre `WS /ws/stt` e invia PCM Int16 **16 kHz mono** con AudioWorklet.
-2. FastAPI inoltra l’audio a Deepgram `nova-2` (`language=it`, `interim_results=true`).
+1. Il browser apre `WS /ws/stt` e inizia a catturare PCM Int16 **16 kHz mono** con AudioWorklet; i primi campioni vengono bufferizzati mentre Deepgram completa l’handshake.
+2. FastAPI inoltra l'audio a Deepgram `nova-2` (`language=it`, `interim_results=true`, `utterance_end_ms=1200`).
 3. La trascrizione parziale appare in tempo reale nella barra PTT.
-4. Premendo di nuovo il pulsante/tasto, il browser invia `finalize`.
+4. Premendo di nuovo il pulsante/tasto, il browser attende una breve coda audio, poi invia `finalize`. Questo evita di tagliare l’ultima parola.
 5. Quando arriva la trascrizione finale, il comando viene **inviato automaticamente** a `POST /api/commands`.
-6. L’agente risponde e la timeline si aggiorna.
+6. L'agente risponde e la timeline si aggiorna.
 
-La chiave Deepgram resta solo nel backend: il browser non la vede mai.
+L’audio viene inviato in blocchi da ~60 ms per ridurre l’overhead WebSocket e mantenere continuità nel resampling. La chiave Deepgram resta solo nel backend: il browser non la vede mai.
 
 ### Fallback
 

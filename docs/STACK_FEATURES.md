@@ -173,25 +173,23 @@ type StepStatus = "pending" | "current" | "completed" | "skipped" | "error";
 
 Regole UI:
 
-- **current + timer running**: bordo ambra, glow, badge `IN CORSO`, timer `HH:MM:SS`, countdown al target, barra di avanzamento, pulsante “Ferma e completa”, controlli pausa/reset/±1m.
-- **current + paused**: badge `IN PAUSA`, timer congelato, pulsanti “Riprendi”, reset, ±1m, “Ferma e completa”.
-- **current + ready**: bordo ambra tenue, badge `PRONTO`, target, pulsante “Avvia timer”.
+- **current + timer running**: la card focus in alto mostra timer `HH:MM:SS`, pausa e “Fatto”; la card step sotto mostra solo l'avanzamento complessivo. Reset e ±1 minuto sono controlli secondari nella card step.
+- **current + paused**: focus con badge `IN PAUSA`, timer congelato, “Riprendi” e “Fatto”.
+- **current + ready**: focus con badge `Adesso`, target e pulsante “Avvia”.
 - **completed**: card compatta, check verde, durata reale e delta vs target.
-- **pending**: opacità ridotta, target e macchinario, pulsante “Salta”.
+- **pending**: opacità ridotta, target e macchinario. L’avvio manuale è nella card step solo se non è già nel focus.
 - **skipped/error**: badge dedicato e colore semantico.
 
 Lo step corrente si espande automaticamente. Lo scroll è **solo interno alla timeline**, per non spostare la pagina su mobile.
 
-### 3.5.1 Controlli QoL
+### 3.5.1 Controlli: una sola superficie per il lavoro corrente
 
-- Pausa/ripresa senza completare lo step.
-- Reset timer a zero (resta in corso o in pausa).
-- Correzione ±1 minuto.
-- Skip step con motivo.
-- Undo allo step precedente (riapre lo step e resetta il timer).
-- Note operative via voce (“annota che…”).
-- Scaling quantità via voce (“per 20 porzioni”).
-- Riavvio completo dell’esecuzione dallo step 1.
+- La **focus card** in alto è il punto di controllo primario: avvia, pausa/riprendi, completa.
+- La **timeline sotto** è visualizzazione; non duplica i pulsanti di avvio/stop.
+- Correzioni del timer (reset, ±1 minuto) sono secondarie e compaiono solo per il lavoro corrente.
+- I substep non hanno più pulsanti locali duplicati: si avviano dal focus.
+- Il timer ha un layout a griglia con colonna auto-sized: non può sovrapporsi ai pulsanti.
+- Restano disponibili via voce/tool: skip, undo, note, scaling, riavvio esecuzione.
 
 ### 3.6 Push-to-talk e voce
 
@@ -211,6 +209,7 @@ La modalità predefinita è **toggle**:
   → Deepgram partials → UI (la trascrizione resta visibile)
 
 2ª pressione
+  → flush coda audio + breve tail (~200 ms)
   → stop audio + invia {"type":"finalize"}
   → Deepgram final transcript
   → onFinal(transcript) → POST /api/commands (automatico)
@@ -233,7 +232,10 @@ Flusso Web Speech (fallback):
 Dettagli:
 
 - Il backend fa da proxy verso `wss://api.deepgram.com/v1/listen`; la chiave non arriva mai al browser.
-- Audio: `linear16`, `sample_rate=16000`, `channels=1`, `smart_format=true`, `interim_results=true`, `endpointing=300`.
+- Audio: `linear16`, `sample_rate=16000`, `channels=1`, `smart_format=true`, `interim_results=true`, `endpointing=300`, `utterance_end_ms=1200`.
+- **Primi campioni bufferizzati** durante l’handshake Deepgram: l’audio parte prima che la connessione sia “ready”, quindi non si perdono le prime parole.
+- **Batching ~60 ms**: l’AudioWorklet produce frame piccoli, il client li accumula prima di inviarli; meno overhead WebSocket e resampling più continuo.
+- **Tail flush**: alla seconda pressione il client attende ~200 ms di coda, poi ferma l’audio e invia `finalize`; evita di troncare l’ultima sillaba.
 - In modalità toggle la trascrizione **non viene azzerata** da movimenti del mouse o dal rilascio del tasto; continua fino alla seconda pressione.
 - La barra PTT mostra un timer di registrazione, il livello microfono e un avviso se non arriva audio.
 - Se l’audio non produce testo, il sistema torna `idle` senza inviare nulla.
@@ -505,10 +507,27 @@ Questo garantisce che un problema di rete durante il pitch non blocchi la demo.
 - Endpoint: `POST https://opencode.ai/inference/go/v1/chat/completions`.
 - Header: `Authorization`, `x-opencode-session: hummy-demo-{execution_id}`, user agent dedicato.
 - Embedding: `text-embedding-3-small` su `/openai/v1/embeddings`.
-- Latenza tipica osservata in demo: **5–8 s** per un comando con un tool (2 chiamate LLM + RAG + DB), **1–2 s** per una risposta diretta.
+- `reasoning_effort=low` per ridurre i token di ragionamento senza perdere tool calling.
+- Latenza tipica dopo le ottimizzazioni: **~2–3 s** per un comando operativo esplicito (fast path), **~4–6 s** per una domanda informativa (più rapida dalla seconda volta grazie alla cache RAG).
 - Il costo per comando è nell'ordine di frazioni di centesimo; il piano Go include allowance mensile.
 
 > Nota: il gateway Go è pensato per traffico di coding agent. Per un prodotto reale in produzione valutare OpenCode Console pay-as-you-go, Azure OpenAI o un modello self-hosted, come previsto dal tech stack “enterprise/privacy”.
+
+### 5.8 Performance e reattività
+
+| Ottimizzazione | Effetto |
+|---|---|
+| Fast path deterministico per imperativi espliciti | Esegue il tool senza la seconda chiamata LLM (~2–3 s totali) |
+| Info mode + pre-retrieval | Una sola chiamata LLM per domande informative |
+| Tool set ridotto in info mode | Meno token di prompt e latenza |
+| Cache RAG 120 s (query + embedding) | Le domande ripetute non ripagano embedding/ricerca |
+| `reasoning_effort=low` | Meno token di ragionamento |
+| `build_execution_bundle` con query parallele | Bundle ~0.5 s invece di ~1.7 s |
+| Nessun rebuild bundle per risposte read-only | Un round trip in meno |
+| `set_agent_state` persistito solo su inizio/fine | Meno UPDATE durante il loop |
+| Focus-first UI + una sola superficie di controlli | Meno pulsanti duplicati e meno re-render percepiti |
+
+Il fast path non sostituisce l'agente: domande, ambiguità, conferme e richieste multi-step passano ancora dal modello. È un “intent recognition + tool espliciti” per i comandi che in cucina devono essere immediati.
 
 ---
 
@@ -778,7 +797,10 @@ Dal documento originale, con stato attuale:
 | Pausa/resume/reset/correzione timer | ✅ tool + UI |
 | Revert, skip, restart esecuzione | ✅ tool + UI |
 | Latenza voice→text < 2s | ✅ Deepgram streaming (rete permettendo) |
-| Step corrente ben evidenziato | ✅ glow + timer + auto-expand |
+| Comando operativo esplicito reattivo | ✅ fast path ~2–3 s |
+| Domanda informativa contenuta | ✅ ~4–6 s, cache RAG dalla seconda |
+| Step/substep corrente prioritario | ✅ focus card + timer + auto-expand |
+| Timer non sovrapposto ai controlli | ✅ layout a griglia |
 | Tema chiaro/scuro | ✅ next-themes |
 | Errori gestiti con messaggi semplici | ✅ fallback + toast |
 
@@ -819,8 +841,10 @@ Le porte di default sono **3000** (frontend) e **8000** (backend); `stop.ps1 -Fo
 | `OPENCODE_API_KEY` | ✅ | — | Go |
 | `OPENCODE_BASE_URL` | — | `https://opencode.ai/inference/go` | |
 | `OPENCODE_MODEL` | — | `deepseek-v4.1-flash` | |
-| `OPENCODE_EMBEDDING_MODEL` | — | `text-embedding-3-small` | |
-| `DEFAULT_RECIPE_ID` | — | auto | |
+| `OPENCODE_EMBEDDING_MODEL` | - | `text-embedding-3-small` | |
+| `OPENCODE_REASONING_EFFORT` | - | `low` | `low` riduce la latenza |
+| `RAG_USE_PGVECTOR_RPC` | - | `false` | `true` dopo la migration `match_embeddings` |
+| `DEFAULT_RECIPE_ID` | - | auto | |
 | `DEFAULT_EXECUTION_ID` | — | auto | |
 | `DEMO_LOTTO` | — | `LOT-R04-2026-01` | ripristinato dal reset |
 | `STT_PROVIDER` | — | `auto` | `auto` / `deepgram` / `webspeech` |

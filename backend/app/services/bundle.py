@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import defaultdict
 from typing import Any
 
@@ -158,33 +159,82 @@ async def build_execution_bundle(
         if not execution:
             raise NotFoundError(f"Esecuzione {execution_id} non trovata")
 
-    recipe = await ctx.db.first("recipes", filters=[("id", "eq." + execution["recipe_id"])])
-    if not recipe:
-        raise NotFoundError("Ricetta dell'esecuzione non trovata")
-
-    version = None
-    if execution.get("recipe_version_id"):
-        version = await ctx.db.first(
+    recipe_id = execution["recipe_id"]
+    recipe_task = ctx.db.first("recipes", filters=[("id", "eq." + recipe_id)])
+    version_task = (
+        ctx.db.first(
             "recipe_versions",
             filters=[("id", "eq." + execution["recipe_version_id"])],
         )
-
-    steps = await ctx.db.select(
+        if execution.get("recipe_version_id")
+        else asyncio.sleep(0, result=None)
+    )
+    steps_task = ctx.db.select(
         "steps",
-        filters=[("recipe_id", "eq." + recipe["id"])],
+        filters=[("recipe_id", "eq." + recipe_id)],
         order="position.asc",
     )
-    step_ids = [step["id"] for step in steps]
-
-    step_executions = await ctx.db.select(
+    step_executions_task = ctx.db.select(
         "step_executions",
         filters=[("execution_id", "eq." + execution["id"])],
         order="created_at.asc",
     )
-    step_exec_by_step: dict[str, dict[str, Any]] = {}
-    for row in step_executions:
-        step_exec_by_step[row["step_id"]] = row
+    ingredients_task = ctx.db.select(
+        "ingredients",
+        filters=[("recipe_id", "eq." + recipe_id)],
+        order="quantity_g.desc",
+    )
+    averages_task = ctx.db.select(
+        "recipe_step_averages",
+        filters=[("recipe_id", "eq." + recipe_id)],
+    )
+    events_task = ctx.db.select(
+        "timer_events",
+        filters=[("execution_id", "eq." + execution["id"])],
+        order="occurred_at.asc",
+    )
+    messages_task = (
+        ctx.db.select(
+            "chat_messages",
+            filters=[("execution_id", "eq." + execution["id"])],
+            order="created_at.desc",
+            limit=50,
+        )
+        if include_messages
+        else asyncio.sleep(0, result=[])
+    )
+    sync_task = ctx.db.select(
+        "sheets_sync_runs",
+        filters=[("execution_id", "eq." + execution["id"])],
+        order="synced_at.desc",
+        limit=1,
+    )
 
+    (
+        recipe,
+        version,
+        steps,
+        step_executions,
+        ingredients,
+        averages,
+        events,
+        recent_messages,
+        sync_runs,
+    ) = await asyncio.gather(
+        recipe_task,
+        version_task,
+        steps_task,
+        step_executions_task,
+        ingredients_task,
+        averages_task,
+        events_task,
+        messages_task,
+        sync_task,
+    )
+    if not recipe:
+        raise NotFoundError("Ricetta dell'esecuzione non trovata")
+
+    step_ids = [step["id"] for step in steps]
     substeps: list[dict[str, Any]] = []
     if step_ids:
         substeps = await ctx.db.select(
@@ -192,47 +242,23 @@ async def build_execution_bundle(
             filters=[("step_id", "in.(" + ",".join(step_ids) + ")")],
             order="position.asc",
         )
+
+    step_exec_by_step: dict[str, dict[str, Any]] = {}
+    for row in step_executions:
+        step_exec_by_step[row["step_id"]] = row
+
     substeps_by_step: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for substep in substeps:
         substeps_by_step[substep["step_id"]].append(substep)
 
-    ingredients = await ctx.db.select(
-        "ingredients",
-        filters=[("recipe_id", "eq." + recipe["id"])],
-        order="quantity_g.desc",
-    )
-    averages = await ctx.db.select(
-        "recipe_step_averages",
-        filters=[("recipe_id", "eq." + recipe["id"])],
-    )
     averages_by_step = {row["step_id"]: row for row in averages}
 
-    events = await ctx.db.select(
-        "timer_events",
-        filters=[("execution_id", "eq." + execution["id"])],
-        order="occurred_at.asc",
-    )
     events_by_step_exec: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for event in events:
         if event.get("step_execution_id"):
             events_by_step_exec[event["step_execution_id"]].append(event)
 
-    messages: list[dict[str, Any]] = []
-    if include_messages:
-        recent = await ctx.db.select(
-            "chat_messages",
-            filters=[("execution_id", "eq." + execution["id"])],
-            order="created_at.desc",
-            limit=60,
-        )
-        messages = list(reversed(recent))
-
-    sync_runs = await ctx.db.select(
-        "sheets_sync_runs",
-        filters=[("execution_id", "eq." + execution["id"])],
-        order="synced_at.desc",
-        limit=1,
-    )
+    messages: list[dict[str, Any]] = list(reversed(recent_messages))
 
     now = utcnow()
     current_step_id = execution.get("current_step_id")
